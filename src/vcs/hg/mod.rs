@@ -1,10 +1,9 @@
-mod diff_parser;
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Result, TuicrError};
 use crate::model::{DiffFile, DiffLine, FileStatus, LineOrigin};
+use crate::vcs::diff_parser::{self, DiffFormat};
 use crate::vcs::traits::{VcsBackend, VcsInfo, VcsType};
 
 /// Mercurial backend implementation using hg CLI commands
@@ -66,7 +65,7 @@ impl VcsBackend for HgBackend {
             return Err(TuicrError::NoChanges);
         }
 
-        diff_parser::parse_unified_diff(&diff_output)
+        diff_parser::parse_unified_diff(&diff_output, DiffFormat::Hg)
     }
 
     fn fetch_context_lines(
