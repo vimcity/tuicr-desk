@@ -8,7 +8,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Padding, Paragraph, Wrap},
 };
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -40,7 +40,12 @@ fn fit(text: &str, width: usize) -> String {
 }
 fn panel(title: &str, theme: &Theme) -> Block<'static> {
     Block::default()
-        .title(format!(" {title} "))
+        .title(Line::from(Span::styled(
+            format!(" {title} "),
+            Style::default()
+                .fg(theme.fg_secondary)
+                .add_modifier(Modifier::BOLD),
+        )))
         .borders(Borders::ALL)
         .border_style(Style::default().fg(theme.border_unfocused))
 }
@@ -54,7 +59,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     let layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1),
+            Constraint::Length(if area.height >= 16 { 3 } else { 1 }),
             Constraint::Length(1),
             Constraint::Min(1),
             Constraint::Length(1),
@@ -62,7 +67,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         ])
         .split(area);
     let mut header = vec![Span::styled(
-        " Prdesk ",
+        "  Prdesk    ",
         Style::default()
             .fg(theme.border_focused)
             .add_modifier(Modifier::BOLD),
@@ -77,7 +82,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
             Style::default().fg(theme.fg_dim)
         };
         header.push(Span::styled(
-            format!(" {} {} ", i + 1, scope.label()),
+            format!("  {} {}  ", i + 1, scope.label()),
             style,
         ));
     }
@@ -87,7 +92,12 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
             Style::default().fg(theme.border_focused),
         ));
     }
-    frame.render_widget(Paragraph::new(Line::from(header)), layout[0]);
+    let header_area = if layout[0].height == 3 {
+        Rect::new(layout[0].x, layout[0].y + 1, layout[0].width, 1)
+    } else {
+        layout[0]
+    };
+    frame.render_widget(Paragraph::new(Line::from(header)), header_area);
     let queue = app.queue();
     let age = queue
         .loaded_at
@@ -108,30 +118,53 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     } else {
         String::new()
     };
-    frame.render_widget(
-        Paragraph::new(clean(&format!(
-            " {}{} · {} shown / {} loaded · {} · {age}{filter}{busy}{context}",
-            app.options.host,
-            app.options
-                .org
-                .as_ref()
-                .map(|o| format!(" / {o}"))
-                .unwrap_or_default(),
-            queue.visible().len(),
-            queue.rows.len(),
-            queue.sort.label()
-        )))
-        .style(Style::default().fg(theme.fg_secondary)),
-        layout[1],
-    );
+    let shown = queue.visible().len();
+    let mut context_line = vec![
+        metadata::text(
+            format!(
+                "  {}{}    ",
+                app.options.host,
+                app.options
+                    .org
+                    .as_ref()
+                    .map(|o| format!(" / {o}"))
+                    .unwrap_or_default()
+            ),
+            Tone::Muted,
+            theme,
+        ),
+        metadata::text(shown.to_string(), Tone::Primary, theme).add_modifier(Modifier::BOLD),
+        metadata::text(" shown", Tone::Muted, theme),
+    ];
+    if shown != queue.rows.len() || queue.has_more() {
+        context_line.push(metadata::text(
+            format!(" / {} loaded", queue.rows.len()),
+            Tone::Muted,
+            theme,
+        ));
+    }
+    context_line.push(metadata::text(
+        format!("{filter}{busy}{context}"),
+        Tone::Accent,
+        theme,
+    ));
+    frame.render_widget(Paragraph::new(Line::from(context_line)), layout[1]);
     let body = layout[2];
     if body.width >= 135 && app.preview && !app.details {
         let panes = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
+            .constraints([
+                Constraint::Percentage(65),
+                Constraint::Length(2),
+                Constraint::Min(0),
+            ])
             .split(body);
         list(frame, app, theme, panes[0]);
-        details(frame, app.queue().selected(), theme, panes[1], 0);
+        let identity = app
+            .queue()
+            .selected()
+            .is_some_and(|r| clean(&r.title).width() > panes[0].width.saturating_sub(6) as usize);
+        details(frame, app.queue().selected(), theme, panes[2], 0, identity);
     } else if app.details {
         details(
             frame,
@@ -139,6 +172,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
             theme,
             body,
             app.detail_scroll,
+            true,
         );
     } else {
         list(frame, app, theme, body);
@@ -160,7 +194,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
                 } else if queue.has_more() {
                     " n loads the next page · filters/sort apply to loaded rows".into()
                 } else {
-                    " Enter opens review · quit reviewer with :q to return here".into()
+                    format!("  Refreshed {age}    {}", queue.sort.label())
                 }
             }),
     };
@@ -172,7 +206,32 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         })),
         layout[3],
     );
-    frame.render_widget(Paragraph::new(" j/k select · Enter review · / filter · S search · R refresh · s sort · p preview · d details · ? help · q quit").style(Style::default().fg(theme.fg_dim)), layout[4]);
+    let mut hints = vec![Span::raw("  ")];
+    let keys = if area.width >= 110 {
+        vec![
+            ("j/k", "select"),
+            ("Enter", "review"),
+            ("/", "filter"),
+            ("S", "search"),
+            ("R", "refresh"),
+            ("p", "preview"),
+            ("?", "help"),
+            ("q", "quit"),
+        ]
+    } else {
+        vec![
+            ("Enter", "review"),
+            ("/", "filter"),
+            ("S", "search"),
+            ("?", "help"),
+            ("q", "quit"),
+        ]
+    };
+    for (key, label) in keys {
+        hints.push(metadata::text(key, Tone::Primary, theme).add_modifier(Modifier::BOLD));
+        hints.push(metadata::text(format!(" {label}    "), Tone::Muted, theme));
+    }
+    frame.render_widget(Paragraph::new(Line::from(hints)), layout[4]);
     if app.threads.is_some() {
         threads(frame, app, theme, body);
     }
@@ -200,7 +259,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     }
     if app.help {
         frame.render_widget(Clear, body);
-        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Icons    review ·  checks ·  requested reviewers ·  open threads\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
+        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Status  review/checks: ✓ passed, ! pending, × failed, — unknown\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
     }
     if let Some(confirm) = &app.confirm {
         let popup = centered(body, 85, 11);
@@ -210,7 +269,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
 }
 
 fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
-    let block = panel("Pull requests", theme);
+    let block = panel("Pull requests", theme).padding(Padding::horizontal(1));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let row_height = if inner.height >= 8 { 4 } else { 2 };
@@ -260,7 +319,11 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         );
         let mut metadata = vec![Span::styled(
             fit(&left, left_width),
-            style.fg(theme.border_focused),
+            style.fg(if i == queue.cursor {
+                theme.border_focused
+            } else {
+                theme.fg_secondary
+            }),
         )];
         metadata.push(Span::styled(" ", style));
         metadata.extend(metadata::diff_stats(
@@ -276,7 +339,11 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         lines.push(Line::from(metadata).style(style));
         lines.push(Line::from(Span::styled(
             fit(&format!("  {}", row.title), width),
-            style.add_modifier(Modifier::BOLD),
+            if i == queue.cursor {
+                style.add_modifier(Modifier::BOLD)
+            } else {
+                style
+            },
         )));
         if row_height == 4 {
             lines.push(compact_row(row, theme, width, style));
@@ -361,8 +428,8 @@ pub(super) fn compact_row(row: &Row, theme: &Theme, width: usize, style: Style) 
     let review = review_tone(row);
     let checks = checks_tone(row);
     let mut status = vec![
-        metadata::text(format!(" {}  ", status_mark(review)), review, theme),
-        metadata::text(format!(" {}", status_mark(checks)), checks, theme),
+        metadata::text(format!("review {}  ", status_mark(review)), review, theme),
+        metadata::text(format!("checks {}", status_mark(checks)), checks, theme),
     ];
     if width >= 52 {
         let (count, tone) =
@@ -386,12 +453,26 @@ pub(super) fn compact_row(row: &Row, theme: &Theme, width: usize, style: Style) 
                         },
                     )
                 });
-        status.push(metadata::text(format!("   {count}"), tone, theme));
+        status.push(metadata::text(
+            format!(
+                "  {count} {}",
+                if count == "1" {
+                    "reviewer"
+                } else {
+                    "reviewers"
+                }
+            ),
+            tone,
+            theme,
+        ));
     }
     if width >= 72 {
         let count = row.open_threads().trim_end_matches(" open").to_string();
         status.push(metadata::text(
-            format!("   {count}"),
+            format!(
+                "  {count} {}",
+                if count == "1" { "thread" } else { "threads" }
+            ),
             if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
                 Tone::Pending
             } else {
@@ -433,15 +514,22 @@ fn reviewers(row: &Row, theme: &Theme) -> Line<'static> {
     Line::from(spans)
 }
 
-fn details(frame: &mut Frame, row: Option<&Row>, theme: &Theme, area: Rect, scroll: u16) {
-    let block = panel("Details · d expand · PgUp/Dn scroll", theme);
+fn details(
+    frame: &mut Frame,
+    row: Option<&Row>,
+    theme: &Theme,
+    area: Rect,
+    scroll: u16,
+    identity: bool,
+) {
+    let block = panel("Details", theme).padding(Padding::horizontal(1));
     let Some(row) = row else {
         frame.render_widget(block, area);
         return;
     };
     let width = block.inner(area).width as usize;
     frame.render_widget(
-        Paragraph::new(details_lines(row, theme, width))
+        Paragraph::new(details_lines(row, theme, width, identity))
             .block(block)
             .scroll((scroll, 0))
             .wrap(Wrap { trim: false }),
@@ -449,7 +537,12 @@ fn details(frame: &mut Frame, row: Option<&Row>, theme: &Theme, area: Rect, scro
     );
 }
 
-pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<'static>> {
+pub(super) fn details_lines(
+    row: &Row,
+    theme: &Theme,
+    width: usize,
+    identity: bool,
+) -> Vec<Line<'static>> {
     let commit = row
         .commits
         .nodes
@@ -489,19 +582,28 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
         Tone::Muted,
         theme,
     ));
-    let mut lines = vec![
-        Line::from(
+    let mut lines = Vec::new();
+    if identity {
+        lines.push(Line::from(
             metadata::text(format!(" {}", row.key()), Tone::Accent, theme)
                 .add_modifier(Modifier::BOLD),
-        ),
-        Line::from(
+        ));
+        lines.push(Line::from(
             metadata::text(format!(" {}", row.title), Tone::Primary, theme)
                 .add_modifier(Modifier::BOLD),
-        ),
-        Line::from(vec![
-            metadata::text(format!(" @{} ", row.author()), Tone::Accent, theme),
-            metadata::badge(state, state_tone, theme),
-        ]),
+        ));
+    }
+    let mut state_line = Vec::new();
+    if identity {
+        state_line.push(metadata::text(
+            format!(" @{} ", row.author()),
+            Tone::Accent,
+            theme,
+        ));
+    }
+    state_line.push(metadata::badge(state, state_tone, theme));
+    lines.push(Line::from(state_line));
+    lines.extend([
         Line::default(),
         metadata::section("CHANGES", width, theme),
         Line::from(changes),
@@ -571,7 +673,7 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
         ),
         Line::default(),
         metadata::section("LABELS", width, theme),
-    ];
+    ]);
     let mut labels = vec![Span::raw(" ")];
     for label in &row.labels.nodes {
         labels.push(metadata::chip(&label.name, theme));
@@ -595,10 +697,10 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
             theme,
         )));
     } else {
-        lines.extend(crate::ui::comment_panel::markdown_body_lines(
+        lines.extend(crate::ui::markdown_preview::render(
             theme,
             &multiline(&row.body),
-            width.saturating_sub(2).max(1),
+            width,
         ));
     }
     lines.extend([

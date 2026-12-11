@@ -88,7 +88,9 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
     if app.is_single_file_view {
         chunks.push("FOCUS".to_string());
     }
-    if let Some(slug) = app.session_slug() {
+    if !(in_pr_mode && app.pr_info.is_some())
+        && let Some(slug) = app.session_slug()
+    {
         chunks.push(slug);
     }
     if app.is_pristine_mode {
@@ -115,7 +117,14 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
         format!(" {} ", chunks.join(" \u{00b7} "))
     };
     let source_width = source_text.width();
-    let source_span = Span::styled(source_text, Style::default().fg(theme.fg_secondary));
+    let source_style = if in_pr_mode {
+        Style::default()
+            .fg(theme.border_focused)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(theme.fg_secondary)
+    };
+    let source_span = Span::styled(source_text, source_style);
 
     let (update_span, update_width) = match app.update_info.as_ref() {
         Some(info) if info.update_available => {
@@ -273,10 +282,18 @@ fn header_source_chunk(app: &App) -> Option<String> {
             } else {
                 pr.title.clone()
             };
-            let mut s = format!(
-                "{slug}#{number} \u{00b7} {trimmed_title}",
-                number = pr.key.number
-            );
+            let mut s = if app.pr_info.is_some() {
+                let host = &pr.key.repository.host;
+                let host_suffix =
+                    if crate::slug::default_host(pr.key.repository.kind) == Some(host.as_str()) {
+                        String::new()
+                    } else {
+                        format!(" · {host}")
+                    };
+                format!("{slug}#{}{host_suffix}", pr.key.number)
+            } else {
+                format!("{slug}#{} · {trimmed_title}", pr.key.number)
+            };
             if app.pr_commits.len() > 1
                 && let Some(summary) = app.commit_selection_summary()
             {
@@ -923,6 +940,39 @@ mod header_snapshot_tests {
         app.set_message("request recovered");
 
         assert_eq!(app.input_mode, InputMode::Normal);
+    }
+
+    #[test]
+    fn loaded_pr_header_keeps_host_identity_without_repeating_title_or_session_key() {
+        use crate::forge::traits::{PullRequestDetails, PullRequestInfo};
+        let mut pr = pr_source(false, false);
+        pr.key.repository.host = "ghe.example.com".into();
+        let info = PullRequestInfo::from_details(PullRequestDetails {
+            repository: pr.key.repository.clone(),
+            number: pr.key.number,
+            title: pr.title.clone(),
+            url: pr.url.clone(),
+            state: "OPEN".into(),
+            is_draft: false,
+            author: Some("alice".into()),
+            head_ref_name: pr.head_ref_name.clone(),
+            base_ref_name: pr.base_ref_name.clone(),
+            head_sha: pr.key.head_sha.clone(),
+            base_sha: pr.base_sha.clone(),
+            body: "Description".into(),
+            updated_at: None,
+            closed: false,
+            merged_at: None,
+            diff_start_sha: None,
+        });
+        let title = pr.title.clone();
+        let mut app = build_pr_app(pr);
+        app.pr_info = Some(info);
+        let slug = app.session_slug().unwrap();
+        let line = row_text(&draw_header(&app), 0);
+        assert!(line.contains("agavra/tuicr#125") && line.contains("ghe.example.com"));
+        assert!(!line.contains(&title) && !line.contains(&slug));
+        assert_eq!(app.session_slug().unwrap(), slug);
     }
 
     #[test]

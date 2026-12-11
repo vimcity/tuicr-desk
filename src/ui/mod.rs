@@ -9,6 +9,7 @@ pub mod file_list;
 pub mod file_picker;
 pub mod help_popup;
 pub mod inline_commit_selector;
+pub(crate) mod markdown_preview;
 pub(crate) mod metadata;
 pub mod pr_info_panel;
 pub mod row_height;

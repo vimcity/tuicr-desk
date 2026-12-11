@@ -209,11 +209,7 @@ pub fn build_pr_info_lines(
     } else {
         details.body.clone()
     };
-    lines.extend(comment_panel::markdown_body_lines(
-        theme,
-        &body,
-        content_width,
-    ));
+    lines.extend(super::markdown_preview::render(theme, &body, content_width));
 
     push_blank(&mut lines);
     let mut status = vec![metadata::text(" Status: ", Tone::Muted, theme)];
@@ -624,7 +620,7 @@ mod tests {
                 .iter()
                 .map(|span| span.content.as_ref())
                 .collect::<String>(),
-            info.details.body
+            " plain  code  plain"
         );
         assert!(
             description.spans.len() > 1,
@@ -640,10 +636,10 @@ mod tests {
                 .spans
                 .iter()
                 .map(|span| span.content.as_ref())
-                .collect::<String>(),
+                .collect::<String>()
+                .trim(),
             info.details.body
         );
-        assert_eq!(description.spans.len(), 1);
     }
     #[test]
     fn pr_metadata_uses_semantic_colors_without_duplicate_headings_or_check_state() {

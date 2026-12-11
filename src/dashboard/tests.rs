@@ -361,7 +361,7 @@ fn dashboard_resizes_without_panics_and_colors_diff_counts() {
                 .iter()
                 .map(|c| c.symbol())
                 .collect();
-            for fragment in ["platform/api#1", "+142", "-27", "fix/drafts", " ✓"] {
+            for fragment in ["platform/api#1", "+142", "-27", "fix/drafts", "checks ✓"] {
                 assert!(text.contains(fragment), "{width}x{height}: {fragment}");
             }
             let cell = terminal
@@ -434,7 +434,7 @@ fn detail_sections_use_shared_theme_roles_and_keep_all_metadata() {
     ] {
         let theme = resolve_theme(palette);
         let row = fixture().remove(0);
-        let lines = render::details_lines(&row, &theme, 54);
+        let lines = render::details_lines(&row, &theme, 54, true);
         let find = |needle: &str| {
             lines
                 .iter()
@@ -479,7 +479,12 @@ fn detail_sections_use_shared_theme_roles_and_keep_all_metadata() {
         ] {
             assert!(text.contains(value), "missing detail: {value}");
         }
-        assert!(text.replace('\n', "").contains(&row.body));
+        assert!(
+            text.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&row.body)
+        );
     }
 }
 
@@ -496,7 +501,7 @@ fn detail_badges_distinguish_failures_pending_and_unknown_without_relying_on_col
         .state = "FAILURE".into();
     row.mergeable = "CONFLICTING".into();
     row.is_draft = true;
-    let lines = render::details_lines(&row, &theme, 54);
+    let lines = render::details_lines(&row, &theme, 54, true);
     for value in ["× changes requested", "× checks failed", "× conflicting"] {
         let span = lines
             .iter()
@@ -519,7 +524,7 @@ fn detail_badges_distinguish_failures_pending_and_unknown_without_relying_on_col
     row.review_threads.page_info.has_next_page = true;
     row.labels.nodes.clear();
     row.body.clear();
-    let lines = render::details_lines(&row, &theme, 54);
+    let lines = render::details_lines(&row, &theme, 54, true);
     for value in [
         "· review —",
         "· checks —",
@@ -576,9 +581,9 @@ fn compact_status_rows_keep_semantic_colors_and_selection_fill() {
         for (needle, color) in [
             ("fix/drafts", theme.branch_name),
             ("main", theme.border_focused),
-            (" !", theme.message_warning_fg),
-            (" ✓", theme.diff_add),
-            (" 2", theme.message_warning_fg),
+            ("review !", theme.message_warning_fg),
+            ("checks ✓", theme.diff_add),
+            ("2 reviewers", theme.message_warning_fg),
         ] {
             let span = line
                 .spans
@@ -610,7 +615,7 @@ fn compact_status_handles_failures_unknowns_and_truncated_connections() {
         .page_info
         .has_next_page = true;
     let line = render::compact_row(&row, &theme, 100, Default::default());
-    for needle in [" ×", " ×"] {
+    for needle in ["review ×", "checks ×"] {
         assert_eq!(
             line.spans
                 .iter()
@@ -621,12 +626,16 @@ fn compact_status_handles_failures_unknowns_and_truncated_connections() {
             Some(theme.diff_del)
         );
     }
-    assert!(line.spans.iter().any(|s| s.content.contains(" 2+")));
+    assert!(
+        line.spans
+            .iter()
+            .any(|s| s.content.contains("2+ reviewers"))
+    );
     row.review_requests = None;
     row.review_decision = None;
     row.commits.nodes.clear();
     let line = render::compact_row(&row, &theme, 100, Default::default());
-    for needle in [" —", " —", " —"] {
+    for needle in ["review —", "checks —", "— reviewers"] {
         assert!(line.spans.iter().any(|s| s.content.contains(needle)));
     }
 }
@@ -641,7 +650,7 @@ fn reviewer_preview_names_users_teams_unknowns_and_more_without_controls() {
         requested_reviewer: None,
     });
     requests.page_info.has_next_page = true;
-    let text: String = render::details_lines(&row, &theme, 80)
+    let text: String = render::details_lines(&row, &theme, 80, true)
         .iter()
         .flat_map(|l| &l.spans)
         .map(|s| s.content.as_ref())
@@ -693,6 +702,53 @@ fn dashboard_preview_toggle_preserves_selection_and_row_statuses() {
         .map(|c| c.symbol())
         .collect();
     assert!(!text.contains("CHANGES"));
-    assert!(text.contains(" ✓"));
+    assert!(text.contains("checks ✓"));
     assert_eq!(app.queue().selected().unwrap().key(), key);
+}
+
+#[test]
+fn hierarchy_reserves_bold_for_selection_and_leaves_space_around_chrome() {
+    use ratatui::style::Modifier;
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut app = Dashboard::new(options());
+    app.queue_mut().apply(batch(fixture()), true);
+    let mut terminal = Terminal::new(TestBackend::new(160, 42)).unwrap();
+    terminal
+        .draw(|f| render::draw(f, &mut app, &theme))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    assert!(buf.content[..160].iter().all(|c| c.symbol() == " "));
+    for (title, bold) in [
+        ("Preserve draft comments", true),
+        ("Add greeting and tweak README", false),
+    ] {
+        let row = (0..42)
+            .find(|y| {
+                (0..160)
+                    .map(|x| buf[(x, *y)].symbol())
+                    .collect::<String>()
+                    .contains(title)
+            })
+            .unwrap();
+        let x = (0..160)
+            .find(|x| buf[(*x, row)].symbol() == &title[..1])
+            .unwrap();
+        assert_eq!(buf[(x, row)].modifier.contains(Modifier::BOLD), bold);
+    }
+}
+
+#[test]
+fn preview_omits_repeated_identity_but_expanded_details_keep_it() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let row = fixture().remove(0);
+    for identity in [true, false] {
+        let lines = render::details_lines(&row, &theme, 54, identity);
+        let shown: String = lines
+            .iter()
+            .flat_map(|l| &l.spans)
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert_eq!(shown.contains(&row.title), identity);
+        assert!(shown.contains("CHANGES") && shown.contains("Reviewers"));
+    }
 }
