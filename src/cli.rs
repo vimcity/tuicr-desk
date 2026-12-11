@@ -44,6 +44,7 @@ pub struct CliArgs {
     pub review_command: Option<ReviewCommand>,
     /// Update the installed tuicr binary and exit.
     pub update_command: bool,
+    pub inbox_command: Option<InboxOptions>,
     /// Exact version requested by `tuicr update`, if any.
     pub update_version: Option<semver::Version>,
 }
@@ -171,6 +172,8 @@ enum Subcmd {
     /// Review a pull request, merge request, or Gerrit change.
     #[command(visible_alias = "mr")]
     Pr(PrCommand),
+    /// Open the cross-repository GitHub/GHE pull request dashboard.
+    Inbox(InboxCommand),
     /// Inspect or update persisted review sessions.
     Review {
         #[command(subcommand)]
@@ -182,6 +185,73 @@ enum Subcmd {
         #[arg(value_name = "VERSION")]
         version: Option<semver::Version>,
     },
+}
+
+#[derive(Args, Debug)]
+struct InboxCommand {
+    /// Color theme for the dashboard and reviewer.
+    #[arg(long, value_name = "THEME", value_parser = non_empty_theme_name)]
+    theme: Option<String>,
+    /// Appearance mode (light/dark/system).
+    #[arg(long, value_name = "MODE", value_parser = parse_appearance_arg)]
+    appearance: Option<AppearanceArg>,
+    /// Skip update checks (the dashboard itself never checks automatically).
+    #[arg(long)]
+    no_update_check: bool,
+    #[command(flatten)]
+    inbox: InboxOptions,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct InboxOptions {
+    /// GitHub hostname (defaults to GH_HOST, then github.com).
+    #[arg(long, default_value_t = inbox_host(), value_parser = parse_inbox_host)]
+    pub host: String,
+    /// Restrict every inbox scope and search to one organization.
+    #[arg(long, value_parser = parse_inbox_org)]
+    pub org: Option<String>,
+    /// Start with a GitHub-native search instead of the personal inbox.
+    #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub query: Option<String>,
+    /// Background refresh interval; 0 disables automatic refresh.
+    #[arg(long, default_value_t = 120)]
+    pub refresh_seconds: u64,
+}
+fn inbox_host() -> String {
+    std::env::var("GH_HOST").unwrap_or_else(|_| "github.com".into())
+}
+fn parse_inbox_host(value: &str) -> Result<String, String> {
+    let (name, port_ok) = match value.split_once(':') {
+        Some((name, port)) => (name, port.parse::<u16>().is_ok_and(|p| p > 0)),
+        None => (value, true),
+    };
+    let name = name.trim_end_matches('.');
+    let valid = port_ok
+        && !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        });
+    if !valid {
+        return Err("Expected a hostname, optionally with a port, not a URL".into());
+    }
+    Ok(value.to_ascii_lowercase())
+}
+fn parse_inbox_org(value: &str) -> Result<String, String> {
+    if value.is_empty()
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    {
+        return Err("Expected a single organization name".into());
+    }
+    Ok(value.into())
 }
 
 /// Explicit `tuicr tui` entrypoint. With no nested command, opens the local
@@ -416,6 +486,7 @@ pub enum LineSideArg {
 
 impl From<Cli> for CliArgs {
     fn from(cli: Cli) -> Self {
+        let mut inbox_command = None;
         let (options, pr, review_command, update_version, update_command) = match cli.command {
             Some(Subcmd::Tui(command)) => match command.command {
                 Some(TuiSubcmd::Pr(pr)) => (
@@ -440,6 +511,21 @@ impl From<Cli> for CliArgs {
                 None,
                 false,
             ),
+            Some(Subcmd::Inbox(command)) => {
+                inbox_command = Some(command.inbox);
+                (
+                    cli.tui_options.merge(TuiOptions {
+                        theme: command.theme,
+                        appearance: command.appearance,
+                        no_update_check: command.no_update_check,
+                        ..TuiOptions::default()
+                    }),
+                    None,
+                    None,
+                    None,
+                    false,
+                )
+            }
             Some(Subcmd::Review { command }) => {
                 (TuiOptions::default(), None, Some(command), None, false)
             }
@@ -465,6 +551,7 @@ impl From<Cli> for CliArgs {
             review_command,
             update_command,
             update_version,
+            inbox_command,
         }
     }
 }
@@ -529,6 +616,23 @@ impl Cli {
             _ => {
                 let args: CliArgs = self.into();
                 let pr_mode = args.pr_target.is_some() || args.pr_current_branch;
+                if args.inbox_command.is_some()
+                    && (args.revisions.is_some()
+                        || args.working_tree
+                        || args.path_filter.is_some()
+                        || !args.file_paths.is_empty()
+                        || args.start_line.is_some()
+                        || args.all_files
+                        || args.stdin
+                        || args.repo_url.is_some()
+                        || args.remote.is_some()
+                        || args.output_to_stdout)
+                {
+                    return Err(clap::Error::raw(
+                        clap::error::ErrorKind::ArgumentConflict,
+                        "inbox accepts theme/appearance and inbox options, not local-review or export options\n",
+                    ));
+                }
                 if args.start_line.is_some() && pr_mode {
                     return Err(clap::Error::raw(
                         clap::error::ErrorKind::ArgumentConflict,
@@ -1706,5 +1810,47 @@ mod tests {
         let err =
             parse_for_test(&["tuicr", "--stdin", "--file", "x.rs"]).expect_err("parse should fail");
         assert_eq!(err.kind(), ErrorKind::ArgumentConflict);
+    }
+    #[test]
+    fn inbox_accepts_enterprise_scope_and_native_search_without_a_checkout() {
+        let parsed = parse_for_test(&[
+            "tuicr",
+            "inbox",
+            "--host",
+            "GHE.example.com",
+            "--org",
+            "acme",
+            "--query",
+            "repo:acme/api label:bug",
+            "--refresh-seconds",
+            "0",
+            "--theme",
+            "catppuccin-frappe",
+        ])
+        .unwrap();
+        let inbox = parsed.inbox_command.unwrap();
+        assert_eq!(inbox.host, "ghe.example.com");
+        assert_eq!(inbox.org.as_deref(), Some("acme"));
+        assert_eq!(inbox.query.as_deref(), Some("repo:acme/api label:bug"));
+        assert_eq!(inbox.refresh_seconds, 0);
+        assert_eq!(parsed.theme.as_deref(), Some("catppuccin-frappe"));
+    }
+
+    #[test]
+    fn inbox_rejects_local_options_and_unsafe_host_or_org_values() {
+        for args in [
+            vec!["tuicr", "inbox", "--host", "https://github.com"],
+            vec!["tuicr", "inbox", "--org", "acme is:closed"],
+            vec!["tuicr", "inbox", "--stdin"],
+            vec!["tuicr", "--stdout", "inbox"],
+            vec![
+                "tuicr",
+                "inbox",
+                "--repo-url",
+                "https://github.com/acme/repo",
+            ],
+        ] {
+            assert!(parse_for_test(&args).is_err(), "{args:?}");
+        }
     }
 }

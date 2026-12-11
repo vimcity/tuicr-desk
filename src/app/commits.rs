@@ -227,11 +227,12 @@ impl App {
         self.visible_commit_count = self.commit_list.len();
         self.input_mode = InputMode::CommitSelect;
 
-        // Reset the PR tab to Idle each time the selector is opened so the
-        // fetch happens lazily on first visit.
-        self.pr_tab = PullRequestsTab::new(self.forge_repository.clone());
+        // A review round-trip must not discard its queue or restart an in-flight list request.
+        if self.pr_tab.repository() != self.forge_repository.as_ref() {
+            self.pr_tab = PullRequestsTab::new(self.forge_repository.clone());
+            self.pr_load_rx = None;
+        }
         self.pr_filter_draft = None;
-        self.pr_load_rx = None;
 
         // Reset the Sessions tab too, so a resumed review's own session shows
         // up in the listing rather than a stale snapshot.

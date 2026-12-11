@@ -26,6 +26,18 @@ Subsystem invariants, loaded on demand from `AGENTS.md`. Cross-cutting rules and
 - Within a layer `Keymap::build` applies `"none"` rows before bindings. A `[keys]` table reaches it in alphabetical order, not file order, so the result must not depend on row order.
 - `src/app/tests/default_keys_tests.rs` pins default key behavior. Its table test (`should_map_every_key_to_its_action`) checks the `Action` that `handler::map_normal_path_key` returns for every key in every context (review panes, popups and dialogs, text inputs); changing a default binding must update a row in that table. A second group drives `handler::handle_key` and `handler::handle_paste` for behavior a single key's action cannot show: prefix keys (`zz`, `ZZ`, `dd`, `<leader>e`), `{N}` counts, the vim comment editor, paste, and keys read before any map (`Ctrl-c`, `Ctrl-l`).
 
+## Prdesk dashboard (`src/dashboard/`)
+
+`tuicr inbox` dispatches before VCS initialization and update checks. It owns a
+`TerminalSession`; Enter suspends that session and launches `current_exe pr URL`
+with inherited stdio, theme/appearance and no update check. Resume/repaint on
+return; the child exclusively owns review sessions and revision validation.
+Dashboard list state is per scope and in memory only; late search results are
+checked against the live query. Network I/O returns owned results over one
+channel; it never blocks rendering. Writes pin their target at confirmation and
+block normal dashboard quit until an outcome is known. Render remote strings
+without terminal controls, including confirmation text. Tests use fake CLIs only.
+
 ## Modes and pickers (`InputMode`, `src/app/mod.rs`)
 
 - `Summary`: `Enter` jumps to the comment in the continuous diff (leaving single-file view); a reviewed file/hunk is revealed without clearing its persisted state.
@@ -42,6 +54,15 @@ Subsystem invariants, loaded on demand from `AGENTS.md`. Cross-cutting rules and
 - **`--line N`**: `App::pending_start_line` is applied by `apply_pending_start_line` after the first `terminal.draw`, because centering needs the viewport height render measures; it waits while a modal/selector is open or no rows exist. `main.rs` repaints in the same synchronized update so the unpositioned frame never shows.
 
 ## Render, coloring, layout
+
+- `ui::metadata` supplies theme-derived tones, section rules, aligned fields,
+  badges, label chips and diff statistics. It knows no forge/App state. Dashboard
+  sidebar and expanded details consume the same `details_lines` presentation;
+  the list and details share diff-stat formatting, preserving selected-row fill.
+  Sanitize external text before styling; retain status words/markers as well as
+  color. Unknown status/counts must not appear as confirmed success.
+
+- PR selector entries use two content rows plus a spacer when the body has at least six lines; shorter bodies use one line. `pr_list_viewport_height` counts logical entries, and each render reconciles scroll to keep the cursor visible after resize.
 
 **Generated files** (`src/generated.rs`, `src/app/generated.rs`): files `.gitattributes` marks `linguist-generated` or `gitlab-generated` collapse by default (`[generated] collapse`, `:set generated!`) but stay in the diff.
 - `App::should_collapse_file` is the single collapse predicate for annotations, both renderers and height math. Order: reveal (`revealed_reviewed_file`), then the `Space` override (`collapse_override`, keyed to the file's `content_hash`), then reviewed, then generated.

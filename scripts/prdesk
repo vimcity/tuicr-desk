@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+binary="$root/target/release/tuicr"
+if [[ ! -x "$binary" ]]; then
+  printf 'Build first: cd %q && cargo build --release --locked\n' "$root" >&2
+  exit 1
+fi
+exec "$binary" inbox "$@"

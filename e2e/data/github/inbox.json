@@ -1,0 +1,197 @@
+[
+  {
+    "__typename": "PullRequest",
+    "number": 1,
+    "title": "Preserve draft comments",
+    "body": "Review the implementation, existing threads and checks before acting.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefName": "fix/drafts",
+    "baseRefName": "main",
+    "headRefOid": "2222222222222222222222222222222222222222",
+    "additions": 142,
+    "deletions": 27,
+    "changedFiles": 4,
+    "createdAt": "2026-11-25T09:00:00Z",
+    "updatedAt": "2026-12-02T09:00:00Z",
+    "reviewDecision": "REVIEW_REQUIRED",
+    "mergeable": "MERGEABLE",
+    "author": {
+      "login": "alice"
+    },
+    "repository": {
+      "nameWithOwner": "platform/api",
+      "squashMergeAllowed": true,
+      "mergeCommitAllowed": true,
+      "rebaseMergeAllowed": true
+    },
+    "labels": {
+      "nodes": [
+        {
+          "name": "bug"
+        },
+        {
+          "name": "team/platform"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "reviewThreads": {
+      "nodes": [
+        {
+          "isResolved": false
+        },
+        {
+          "isResolved": true
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "commits": {
+      "nodes": [
+        {
+          "commit": {
+            "committedDate": "2026-12-02T09:00:00Z",
+            "statusCheckRollup": {
+              "state": "SUCCESS"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "__typename": "PullRequest",
+    "number": 1,
+    "title": "Add greeting and tweak README",
+    "body": "Review the implementation, existing threads and checks before acting.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefName": "feature/greet",
+    "baseRefName": "main",
+    "headRefOid": "2222222222222222222222222222222222222222",
+    "additions": 18,
+    "deletions": 3,
+    "changedFiles": 4,
+    "createdAt": "2026-11-25T09:00:00Z",
+    "updatedAt": "2026-12-01T09:00:00Z",
+    "reviewDecision": "REVIEW_REQUIRED",
+    "mergeable": "MERGEABLE",
+    "author": {
+      "login": "alice"
+    },
+    "repository": {
+      "nameWithOwner": "octo/demo",
+      "squashMergeAllowed": true,
+      "mergeCommitAllowed": true,
+      "rebaseMergeAllowed": true
+    },
+    "labels": {
+      "nodes": [
+        {
+          "name": "bug"
+        },
+        {
+          "name": "team/platform"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "reviewThreads": {
+      "nodes": [
+        {
+          "isResolved": false
+        },
+        {
+          "isResolved": true
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "commits": {
+      "nodes": [
+        {
+          "commit": {
+            "committedDate": "2026-12-01T09:00:00Z",
+            "statusCheckRollup": {
+              "state": "SUCCESS"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "__typename": "PullRequest",
+    "number": 2,
+    "title": "Avoid ambiguous retries",
+    "body": "Review the implementation, existing threads and checks before acting.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefName": "fix/retry",
+    "baseRefName": "main",
+    "headRefOid": "2222222222222222222222222222222222222222",
+    "additions": 64,
+    "deletions": 12,
+    "changedFiles": 4,
+    "createdAt": "2026-11-25T09:00:00Z",
+    "updatedAt": "2026-11-30T09:00:00Z",
+    "reviewDecision": "REVIEW_REQUIRED",
+    "mergeable": "MERGEABLE",
+    "author": {
+      "login": "sam"
+    },
+    "repository": {
+      "nameWithOwner": "tools/worker",
+      "squashMergeAllowed": true,
+      "mergeCommitAllowed": true,
+      "rebaseMergeAllowed": true
+    },
+    "labels": {
+      "nodes": [
+        {
+          "name": "bug"
+        },
+        {
+          "name": "team/platform"
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "reviewThreads": {
+      "nodes": [
+        {
+          "isResolved": false
+        },
+        {
+          "isResolved": true
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
+    },
+    "commits": {
+      "nodes": [
+        {
+          "commit": {
+            "committedDate": "2026-11-30T09:00:00Z",
+            "statusCheckRollup": {
+              "state": "SUCCESS"
+            }
+          }
+        }
+      ]
+    }
+  }
+]

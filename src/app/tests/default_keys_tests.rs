@@ -424,6 +424,7 @@ fn target_selector() -> Vec<Row> {
         bind(every_modifier(BackTab), A::TargetSelectorTabPrev),
         bind([ch('/')], A::EnterSearchMode),
         bind([ch('r')], A::TogglePrReviewRequestedFilter),
+        bind([ch('R'), with(NONE, KeyCode::Char('R'))], A::RefreshPrList),
         bind([ch('a')], A::SessionsTabToggleShowEmpty),
         bind([ch(':')], A::EnterCommandMode),
         bind([code(Esc)], A::ExitMode),

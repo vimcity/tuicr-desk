@@ -95,8 +95,12 @@ pub fn expanded_context_style(theme: &Theme) -> Style {
 
 pub fn diff_hunk_header_style(theme: &Theme) -> Style {
     Style::default()
-        .fg(theme.fg_dim)
+        .fg(theme.diff_hunk_header)
         .bg(theme.section_highlight_bg())
+}
+
+pub fn context_control_style(theme: &Theme) -> Style {
+    diff_hunk_header_style(theme).add_modifier(Modifier::BOLD)
 }
 
 pub fn file_header_style(theme: &Theme) -> Style {
@@ -256,6 +260,30 @@ pub fn pseudo_commit_tag_style(theme: &Theme) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn context_controls_use_the_theme_accent_instead_of_dim_code_colors() {
+        for theme in [Theme::dark(), Theme::light(), Theme::catppuccin_frappe()] {
+            assert_eq!(
+                context_control_style(&theme).fg,
+                Some(theme.diff_hunk_header)
+            );
+            assert_ne!(context_control_style(&theme).fg, dim_style(&theme).fg);
+            assert_eq!(
+                context_control_style(&theme).bg,
+                Some(theme.section_highlight_bg())
+            );
+            assert!(
+                context_control_style(&theme)
+                    .add_modifier
+                    .contains(Modifier::BOLD)
+            );
+            assert_eq!(
+                diff_hunk_header_style(&theme).fg,
+                Some(theme.diff_hunk_header)
+            );
+        }
+    }
 
     /// A syntax-colored line's change bar takes the syntax background; an
     /// uncolored line's keeps the plain diff background.

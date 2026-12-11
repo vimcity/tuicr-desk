@@ -392,6 +392,12 @@ fn handle_mode_independent_action(app: &mut App, invocation: &Invocation) -> boo
         Action::ToggleGenerated => app.toggle_collapse_generated(),
         Action::OpenCommits => open_target_selector(app, TargetTab::Local),
         Action::OpenPullRequests => open_target_selector(app, TargetTab::PullRequests),
+        Action::OpenPullRequestsAndRefresh => {
+            match app.enter_target_selector(TargetTab::PullRequests) {
+                Ok(()) => app.refresh_pr_list(),
+                Err(e) => app.set_error(format!("Failed to open PR selector: {e}")),
+            }
+        }
         Action::OpenSessions => open_target_selector(app, TargetTab::Sessions),
         Action::SubmitPicker => app.start_submit_action_picker(),
         Action::SubmitComment => app.start_submit(SubmitEvent::Comment),
@@ -1871,6 +1877,7 @@ fn handle_pr_target_action(app: &mut App, action: Action) {
         Action::TogglePrReviewRequestedFilter => {
             app.toggle_pr_review_requested_filter();
         }
+        Action::RefreshPrList => app.refresh_pr_list(),
         _ => {}
     }
 }

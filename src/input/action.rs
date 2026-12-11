@@ -201,12 +201,16 @@ pub enum Action {
     // Review target selector
     OpenCommits,
     OpenPullRequests,
+    /// Open and refresh the PR selector (`:prs!`).
+    OpenPullRequestsAndRefresh,
     OpenSessions,
     TargetSelectorTabNext,
     TargetSelectorTabPrev,
     /// Cycle the PR tab scope: all open PRs, review requested, requested by
     /// name (GitHub).
     TogglePrReviewRequestedFilter,
+    /// Refresh the PR queue while retaining its filter and selected PR (`R`).
+    RefreshPrList,
     /// Sessions tab: show or hide sessions holding no review progress.
     SessionsTabToggleShowEmpty,
     /// Sessions tab: delete the session under the cursor, after a confirm.
@@ -459,10 +463,12 @@ pub const ACTIONS: &[ActionSpec] = &[
     // Review target selector
     spec(A::OpenCommits, "open-commits", Ignore, "Open the review target selector on Local").cmd(&["commits", "targets"]),
     spec(A::OpenPullRequests, "open-prs", Ignore, "Open the review target selector on Pull Requests").cmd(&["prs"]),
+    spec(A::OpenPullRequestsAndRefresh, "open-prs-refresh", Ignore, "Open and refresh the pull request queue").cmd(&["prs!"]),
     spec(A::OpenSessions, "open-sessions", Ignore, "Open the review target selector on Sessions").cmd(&["sessions", "reviews"]),
     spec(A::TargetSelectorTabNext, "next-tab", Ignore, "Next tab"),
     spec(A::TargetSelectorTabPrev, "prev-tab", Ignore, "Previous tab"),
     spec(A::TogglePrReviewRequestedFilter, "toggle-review-requested", Ignore, "Cycle the PR scope: all, review requested, requested by name"),
+    spec(A::RefreshPrList, "refresh-pr-list", Ignore, "Refresh the pull request queue"),
     spec(A::SessionsTabToggleShowEmpty, "toggle-empty-sessions", Ignore, "Show or hide empty sessions"),
     spec(A::SessionsTabDelete, "delete-session", Ignore, "Delete the session under the cursor"),
     // Pull request review
@@ -585,6 +591,14 @@ mod tests {
     #[test]
     fn should_look_up_actions_by_command_name() {
         assert_eq!(Action::from_command("wq"), Some(Action::WriteQuit));
+        assert_eq!(
+            Action::from_command("prs!"),
+            Some(Action::OpenPullRequestsAndRefresh)
+        );
+        assert_eq!(
+            Action::from_name("refresh-pr-list"),
+            Some(Action::RefreshPrList)
+        );
         assert_eq!(
             Action::from_command("set relativenumber!"),
             Some(Action::ToggleRelativeNumber)

@@ -82,7 +82,7 @@ pub(super) fn expander_body_text(direction: ExpandDirection, remaining: usize) -
         ExpandDirection::Both => "↕",
     };
     let count = remaining.min(GAP_EXPAND_BATCH);
-    format!("       ... {arrow} expand ({count} lines) ...")
+    format!("       ... {arrow} expand ({count} lines) ...  [Enter]")
 }
 
 /// Styled body text of the `N lines hidden` row.
@@ -533,7 +533,7 @@ pub(super) fn render_expander_line(
         Span::styled(indicator, styles::current_line_indicator_style(theme)),
         Span::styled(
             expander_body_text(direction, remaining),
-            styles::dim_style(theme),
+            styles::context_control_style(theme),
         ),
     ]));
     *line_idx += 1;
@@ -550,7 +550,10 @@ pub(super) fn render_hidden_lines(
     let indicator = cursor_indicator_spaced(*line_idx, current_line_idx);
     lines.push(Line::from(vec![
         Span::styled(indicator, styles::current_line_indicator_style(theme)),
-        Span::styled(hidden_lines_body_text(count), styles::dim_style(theme)),
+        Span::styled(
+            hidden_lines_body_text(count),
+            styles::diff_hunk_header_style(theme),
+        ),
     ]));
     *line_idx += 1;
 }

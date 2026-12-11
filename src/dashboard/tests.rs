@@ -1,0 +1,569 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
+use ratatui::{Terminal, backend::TestBackend};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::forge::github::gh::{GhCommandResult, GhCommandRunner};
+use crate::theme::{ThemeArg, resolve_theme};
+
+fn fixture() -> Vec<Row> {
+    serde_json::from_str(include_str!("../../e2e/data/github/inbox.json")).unwrap()
+}
+fn options() -> InboxOptions {
+    InboxOptions {
+        host: "ghe.example.com".into(),
+        org: None,
+        query: None,
+        refresh_seconds: 0,
+    }
+}
+fn batch(rows: Vec<Row>) -> Batch {
+    Batch {
+        rows,
+        sources: vec![],
+        limited: false,
+    }
+}
+fn response(rows: &[Row]) -> String {
+    let all: Vec<Value> =
+        serde_json::from_str(include_str!("../../e2e/data/github/inbox.json")).unwrap();
+    let nodes: Vec<_> = rows
+        .iter()
+        .map(|r| all.iter().find(|v| v["title"] == r.title).unwrap().clone())
+        .collect();
+    json!({"data": {"s0": {"nodes":nodes,"issueCount": nodes.len(),"pageInfo":{"hasNextPage":false,"endCursor":null}}}}).to_string()
+}
+#[derive(Default)]
+struct Runner {
+    responses: RefCell<VecDeque<String>>,
+    calls: RefCell<Vec<(Vec<String>, Option<Value>)>>,
+}
+impl Runner {
+    fn new(responses: Vec<String>) -> Self {
+        Self {
+            responses: RefCell::new(responses.into()),
+            ..Self::default()
+        }
+    }
+    fn record(&self, args: &[String], body: Option<&str>) -> GhCommandResult<String> {
+        self.calls.borrow_mut().push((
+            args.to_vec(),
+            body.map(|s| serde_json::from_str(s).unwrap()),
+        ));
+        Ok(self
+            .responses
+            .borrow_mut()
+            .pop_front()
+            .expect("unexpected extra request"))
+    }
+}
+impl GhCommandRunner for Runner {
+    fn run(&self, args: &[String]) -> GhCommandResult<String> {
+        self.record(args, None)
+    }
+    fn run_with_stdin(&self, args: &[String], body: &str) -> GhCommandResult<String> {
+        self.record(args, Some(body))
+    }
+}
+fn client(responses: Vec<String>) -> Client<Runner> {
+    Client {
+        host: "ghe.example.com".into(),
+        runner: Runner::new(responses),
+    }
+}
+
+#[test]
+fn inbox_queries_union_personal_scopes_without_a_repository_or_unsafe_or_syntax() {
+    let queries = Scope::Inbox.queries(Some("acme"), "");
+    assert_eq!(queries.len(), 3);
+    assert!(
+        queries
+            .iter()
+            .all(|q| q.starts_with("is:pr is:open") && q.ends_with(" org:acme"))
+    );
+    assert!(queries[1].contains("review-requested:@me"));
+    assert_eq!(
+        Scope::Search.queries(None, "repo:team/service label:bug is:merged"),
+        vec!["is:pr repo:team/service label:bug is:merged"]
+    );
+}
+
+#[test]
+fn queue_deduplicates_by_repository_and_tracks_selection_not_row_number() {
+    let mut queue = Queue::default();
+    let mut rows = fixture();
+    rows.extend(fixture());
+    queue.apply(batch(rows), true);
+    assert_eq!(queue.rows.len(), 3);
+    queue.cursor = 1;
+    let selected = queue.selected().unwrap().key();
+    queue.filter = "alice".into();
+    let mut rows = fixture();
+    rows[0].updated_at = rows[2].updated_at;
+    rows[1].updated_at = chrono::Utc::now();
+    queue.apply(batch(rows), true);
+    assert_eq!(queue.selected().unwrap().key(), selected);
+    assert_eq!(queue.filter, "alice");
+    queue.cycle_sort();
+    assert_eq!(queue.selected().unwrap().key(), selected);
+    queue.apply(batch(vec![]), true);
+    assert!(queue.selected().is_none());
+    assert_eq!(queue.cursor, 0);
+}
+
+#[test]
+fn filtering_matches_all_requested_metadata_and_labels() {
+    let row = fixture().remove(0);
+    for query in [
+        "platform/api",
+        "#1 alice",
+        "fix/drafts main",
+        "team/platform bug",
+        "preserve draft",
+    ] {
+        assert!(row.matches(query), "{query}");
+    }
+    assert!(!row.matches("nonexistent"));
+    assert_eq!(row.open_threads(), "1 open");
+    assert_eq!(row.checks(), "checks passed");
+    let mut row = row;
+    row.review_threads.page_info.has_next_page = true;
+    assert_eq!(
+        row.open_threads(),
+        "1+ open",
+        "a truncated connection must not claim an exact count"
+    );
+}
+
+#[test]
+fn graph_queries_use_explicit_host_and_typed_stdin_variables() {
+    let rows = fixture();
+    let client = client(vec![response(&rows)]);
+    let page = client
+        .load(&[Source::new("is:pr author:@me".into())])
+        .unwrap();
+    assert_eq!(page.rows.len(), 3);
+    assert!(page.sources[0].done);
+    let calls = client.runner.calls.borrow();
+    assert!(
+        calls[0]
+            .0
+            .windows(2)
+            .any(|p| p == ["--hostname", "ghe.example.com"])
+    );
+    let body = calls[0].1.as_ref().unwrap();
+    assert_eq!(body["variables"]["q0"], "is:pr author:@me");
+    assert!(
+        body["query"]
+            .as_str()
+            .unwrap()
+            .contains("additions deletions changedFiles")
+    );
+}
+
+#[test]
+fn partial_graphql_errors_and_nonadvancing_pages_fail_closed() {
+    let client = client(vec![
+        json!({"data":{"s0":{"nodes":[]}},"errors":[{"message":"forbidden"}]}).to_string(),
+    ]);
+    assert!(
+        client
+            .load(&[Source::new("is:pr".into())])
+            .unwrap_err()
+            .to_string()
+            .contains("forbidden")
+    );
+    let mut value: Value = serde_json::from_str(&response(&fixture())).unwrap();
+    value["data"]["s0"]["pageInfo"] = json!({"hasNextPage":true,"endCursor":"same"});
+    let client = self::client(vec![value.to_string()]);
+    let source = Source {
+        query: "is:pr".into(),
+        cursor: Some("same".into()),
+        done: false,
+    };
+    assert!(
+        client
+            .load(&[source])
+            .unwrap_err()
+            .to_string()
+            .contains("did not advance")
+    );
+}
+
+#[test]
+fn malformed_identity_never_becomes_an_executable_review_target() {
+    let mut value: Value = serde_json::from_str(&response(&fixture())).unwrap();
+    value["data"]["s0"]["nodes"][0]["repository"]["nameWithOwner"] = json!("elsewhere/../../repo");
+    let client = client(vec![value.to_string()]);
+    assert!(
+        client
+            .load(&[Source::new("is:pr".into())])
+            .unwrap_err()
+            .to_string()
+            .contains("identity")
+    );
+}
+
+#[test]
+fn merge_and_branch_updates_include_atomic_expected_head_guards() {
+    for (action, method, field, expected) in [
+        (Action::Merge, "squash", "sha", "2".repeat(40)),
+        (Action::MergeCommit, "merge", "sha", "2".repeat(40)),
+        (Action::Rebase, "rebase", "sha", "2".repeat(40)),
+        (Action::Update, "", "expected_head_sha", "2".repeat(40)),
+    ] {
+        let row = fixture().remove(0);
+        let client = client(vec![
+            json!({"headRefOid":row.head_ref_oid,"state":"OPEN"}).to_string(),
+            json!({"merged":true}).to_string(),
+        ]);
+        client.mutate(&row, action).unwrap();
+        let calls = client.runner.calls.borrow();
+        let body = calls[1].1.as_ref().unwrap();
+        assert_eq!(body[field], expected);
+        if !method.is_empty() {
+            assert_eq!(body["merge_method"], method);
+        }
+        assert!(
+            calls[0]
+                .0
+                .iter()
+                .any(|s| s == "https://ghe.example.com/platform/api/pull/1")
+        );
+    }
+}
+
+#[test]
+fn stale_revision_or_state_prevents_every_pr_mutation() {
+    for fresh in [
+        json!({"headRefOid":"4".repeat(40),"state":"OPEN"}),
+        json!({"headRefOid":"2".repeat(40),"state":"CLOSED"}),
+    ] {
+        let client = client(vec![fresh.to_string()]);
+        let row = fixture().remove(0);
+        assert!(
+            client
+                .mutate(&row, Action::Close)
+                .unwrap_err()
+                .to_string()
+                .contains("Nothing was sent")
+        );
+        assert_eq!(client.runner.calls.borrow().len(), 1);
+    }
+}
+
+fn thread_node(repo: &str, allowed: bool) -> Value {
+    json!({"data":{"node":{"id":"THREAD1","isResolved":false,"viewerCanResolve":allowed,"viewerCanUnresolve":true,"pullRequest":{"number":1,"repository":{"nameWithOwner":repo}}}}})
+}
+#[test]
+fn thread_writes_recheck_identity_and_permissions_before_mutating() {
+    let row = fixture().remove(0);
+    for preflight in [
+        thread_node("other/repo", true),
+        thread_node("platform/api", false),
+    ] {
+        let client = client(vec![preflight.to_string()]);
+        assert!(
+            client
+                .write_thread(&row, "THREAD1", &ThreadAction::Resolve(true))
+                .is_err()
+        );
+        assert_eq!(client.runner.calls.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn reply_body_uses_stdin_not_shell_or_command_line_arguments() {
+    let row = fixture().remove(0);
+    let client = client(vec![
+        thread_node("platform/api", true).to_string(),
+        json!({"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"reply1"}}}}).to_string(),
+    ]);
+    let text = "first line\nsecond line $(never-a-shell)";
+    client
+        .write_thread(&row, "THREAD1", &ThreadAction::Reply(text.into()))
+        .unwrap();
+    let calls = client.runner.calls.borrow();
+    assert!(!calls[1].0.iter().any(|s| s.contains(text)));
+    assert_eq!(calls[1].1.as_ref().unwrap()["variables"]["body"], text);
+}
+
+#[test]
+fn old_search_response_cannot_replace_new_search_results() {
+    let mut app = Dashboard::new(options());
+    app.search = "new query".into();
+    app.switch(Scope::Search);
+    let (tx, rx) = mpsc::channel();
+    app.pending = Some(rx);
+    tx.send(Completed::Page {
+        scope: Scope::Search,
+        replace: true,
+        search: "old query".into(),
+        result: Ok(batch(fixture())),
+    })
+    .unwrap();
+    app.poll();
+    assert!(app.queue().rows.is_empty());
+    assert!(app.queue().attempted_at.is_none());
+}
+
+#[test]
+fn failed_refresh_preserves_rows_filter_selection_and_loaded_timestamp() {
+    let mut app = Dashboard::new(options());
+    app.queue_mut().apply(batch(fixture()), true);
+    app.queue_mut().filter = "alice".into();
+    app.queue_mut().cursor = 1;
+    app.queue_mut().attempted_at = Some(Instant::now());
+    let before = app.queue().selected().unwrap().key();
+    let loaded = app.queue().loaded_at;
+    let (tx, rx) = mpsc::channel();
+    app.pending = Some(rx);
+    tx.send(Completed::Page {
+        scope: Scope::Inbox,
+        replace: true,
+        search: String::new(),
+        result: Err(anyhow::anyhow!("network failure")),
+    })
+    .unwrap();
+    app.poll();
+    assert_eq!(app.queue().selected().unwrap().key(), before);
+    assert_eq!(app.queue().filter, "alice");
+    assert_eq!(app.queue().loaded_at, loaded);
+    assert_eq!(app.queue().error.as_deref(), Some("network failure"));
+}
+
+#[test]
+fn dashboard_resizes_without_panics_and_colors_diff_counts() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    for (width, height) in [
+        (160, 42),
+        (135, 25),
+        (100, 30),
+        (80, 24),
+        (50, 16),
+        (24, 8),
+        (1, 1),
+        (0, 0),
+    ] {
+        let mut app = Dashboard::new(options());
+        app.queue_mut().apply(batch(fixture()), true);
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| render::draw(frame, &mut app, &theme))
+            .unwrap();
+        if width >= 80 {
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|c| c.symbol())
+                .collect();
+            for fragment in [
+                "platform/api#1",
+                "+142",
+                "-27",
+                "fix/drafts",
+                "checks passed",
+            ] {
+                assert!(text.contains(fragment), "{width}x{height}: {fragment}");
+            }
+            let cell = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .find(|c| c.symbol() == "+")
+                .unwrap();
+            assert_eq!(cell.fg, theme.diff_add);
+            assert_eq!(cell.bg, theme.bg_highlight);
+        }
+    }
+}
+
+#[test]
+fn threads_refuse_incomplete_or_silently_truncated_discussions() {
+    let row = fixture().remove(0);
+    for value in [
+        json!({"data":{"repository":{"pullRequest":{}}}}),
+        json!({"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[{"comments":{"pageInfo":{"hasNextPage":true}}}]}}}}}),
+    ] {
+        let client = client(vec![value.to_string()]);
+        assert!(client.threads(&row).is_err());
+    }
+}
+
+#[test]
+fn unavailable_merge_methods_and_drafts_cannot_open_merge_confirmation() {
+    let mut row = fixture().remove(0);
+    row.repository.squash_merge_allowed = false;
+    assert!(!Action::Merge.allowed(&row));
+    assert!(Action::MergeCommit.allowed(&row));
+    row.is_draft = true;
+    assert!(!Action::MergeCommit.allowed(&row));
+    assert!(!Action::Rebase.allowed(&row));
+    assert!(Action::Close.allowed(&row));
+}
+
+#[test]
+fn remote_terminal_control_sequences_are_not_rendered() {
+    let mut app = Dashboard::new(options());
+    let mut rows = fixture();
+    rows[0].title = "unsafe\u{1b}]52;clipboard".into();
+    rows[0].body = "text\n\u{1b}[2Jnot a terminal command".into();
+    app.queue_mut().apply(batch(rows), true);
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut terminal = Terminal::new(TestBackend::new(160, 42)).unwrap();
+    terminal
+        .draw(|frame| render::draw(frame, &mut app, &theme))
+        .unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(!text.contains('\u{1b}'));
+    assert!(text.contains("not a terminal command"));
+}
+
+#[test]
+fn detail_sections_use_shared_theme_roles_and_keep_all_metadata() {
+    use ratatui::style::Modifier;
+    for palette in [
+        ThemeArg::CatppuccinFrappe,
+        ThemeArg::CatppuccinLatte,
+        ThemeArg::Dark,
+    ] {
+        let theme = resolve_theme(palette);
+        let row = fixture().remove(0);
+        let lines = render::details_lines(&row, &theme, 54);
+        let find = |needle: &str| {
+            lines
+                .iter()
+                .flat_map(|l| &l.spans)
+                .find(|s| s.content.contains(needle))
+                .unwrap()
+                .style
+        };
+        assert_eq!(find("+142").fg, Some(theme.diff_add));
+        assert_eq!(find("-27").fg, Some(theme.diff_del));
+        assert_eq!(find("✓ checks passed").fg, Some(theme.diff_add));
+        assert_eq!(find("✓ checks passed").bg, Some(theme.diff_add_bg));
+        assert_eq!(find("! review required").fg, Some(theme.message_warning_fg));
+        assert_eq!(find("! review required").bg, Some(theme.message_warning_bg));
+        assert_eq!(find("fix/drafts").fg, Some(theme.branch_name));
+        assert_eq!(find("CHANGES").fg, Some(theme.border_focused));
+        assert!(find("CHANGES").add_modifier.contains(Modifier::BOLD));
+        assert!(find(&row.title).add_modifier.contains(Modifier::BOLD));
+        assert_eq!(find("Created").fg, Some(theme.fg_secondary));
+        assert_eq!(find("bug").bg, Some(theme.bg_highlight));
+        let text = lines
+            .iter()
+            .map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        for value in [
+            "STATUS",
+            "ACTIVITY",
+            "LABELS",
+            "DESCRIPTION",
+            "REVISION",
+            "Created",
+            "Updated",
+            "Commit",
+            "main",
+            &row.head_ref_oid,
+            &row.body,
+        ] {
+            assert!(text.contains(value), "missing detail: {value}");
+        }
+    }
+}
+
+#[test]
+fn detail_badges_distinguish_failures_pending_and_unknown_without_relying_on_color() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut row = fixture().remove(0);
+    row.review_decision = Some("CHANGES_REQUESTED".into());
+    row.commits.nodes[0]
+        .commit
+        .status_check_rollup
+        .as_mut()
+        .unwrap()
+        .state = "FAILURE".into();
+    row.mergeable = "CONFLICTING".into();
+    row.is_draft = true;
+    let lines = render::details_lines(&row, &theme, 54);
+    for value in ["× changes requested", "× checks failed", "× conflicting"] {
+        let span = lines
+            .iter()
+            .flat_map(|l| &l.spans)
+            .find(|s| s.content.contains(value))
+            .unwrap();
+        assert_eq!(span.style.fg, Some(theme.diff_del));
+        assert_eq!(span.style.bg, Some(theme.diff_del_bg));
+    }
+    let draft = lines
+        .iter()
+        .flat_map(|l| &l.spans)
+        .find(|s| s.content.contains("! DRAFT"))
+        .unwrap();
+    assert_eq!(draft.style.fg, Some(theme.message_warning_fg));
+    row.review_decision = None;
+    row.commits.nodes.clear();
+    row.mergeable = "UNKNOWN".into();
+    row.review_threads.nodes.clear();
+    row.review_threads.page_info.has_next_page = true;
+    row.labels.nodes.clear();
+    row.body.clear();
+    let lines = render::details_lines(&row, &theme, 54);
+    for value in [
+        "· review —",
+        "· checks —",
+        "· unknown",
+        "· 0+ open",
+        "No labels",
+        "No description",
+    ] {
+        let span = lines
+            .iter()
+            .flat_map(|l| &l.spans)
+            .find(|s| s.content.contains(value))
+            .unwrap();
+        assert_eq!(span.style.fg, Some(theme.fg_secondary));
+    }
+}
+
+#[test]
+fn expanded_details_are_safe_at_small_sizes_with_long_unicode_or_control_characters() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut rows = fixture();
+    rows[0].head_ref_name = "fix/very-long-branch-界界界界界界界界界界界界".into();
+    rows[0].labels.nodes[0].name = "\u{1b}]52;not-a-control-sequence".into();
+    for (width, height) in [(160, 42), (80, 24), (40, 12), (12, 6), (1, 1), (0, 0)] {
+        let mut app = Dashboard::new(options());
+        app.queue_mut().apply(batch(rows.clone()), true);
+        app.details = true;
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|f| render::draw(f, &mut app, &theme))
+            .unwrap();
+        assert!(
+            terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .all(|c| !c.symbol().contains('\u{1b}'))
+        );
+    }
+}

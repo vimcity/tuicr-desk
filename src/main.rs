@@ -130,6 +130,19 @@ fn main() -> anyhow::Result<()> {
         }
     });
     startup_warnings.extend(config_outcome.warnings);
+    if cli_args.inbox_command.is_some()
+        && cli_args.theme.is_none()
+        && config_outcome.config.as_ref().is_none_or(|cfg| {
+            cfg.theme.is_none()
+                && cfg.theme_dark.is_none()
+                && cfg.theme_light.is_none()
+                && cfg.appearance.is_none()
+        })
+        && cli_args.appearance.is_none()
+    {
+        cli_args.theme = Some("catppuccin-frappe".into());
+    }
+    let review_theme = cli_args.theme.clone();
     let (mut theme, theme_warnings) = profile::time("startup.resolve_theme", || {
         resolve_theme_with_config(
             cli_args.theme,
@@ -167,9 +180,15 @@ fn main() -> anyhow::Result<()> {
         .config
         .as_ref()
         .and_then(|cfg| cfg.transparent_background)
-        .unwrap_or(true);
+        .unwrap_or(cli_args.inbox_command.is_none());
     if transparent {
         theme = theme.with_transparent_background();
+    }
+    if let Some(options) = cli_args.inbox_command.take() {
+        for warning in &startup_warnings {
+            eprintln!("Warning: {warning}");
+        }
+        return tuicr::dashboard::run(options, theme, review_theme, cli_args.appearance);
     }
 
     let no_update_check = cli_args.no_update_check

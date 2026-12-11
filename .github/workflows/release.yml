@@ -27,7 +27,7 @@ env:
 jobs:
   create-release-pr:
     name: Create Release PR
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.action, 'bump-')
+    if: github.repository == 'agavra/tuicr' && github.event_name == 'workflow_dispatch' && startsWith(github.event.inputs.action, 'bump-')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -99,7 +99,7 @@ jobs:
 
   publish:
     name: Publish Release
-    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/v')
+    if: github.repository == 'agavra/tuicr' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -140,7 +140,7 @@ jobs:
     name: Build ${{ matrix.build_target }}
     needs: [publish]
     if: |
-      always() &&
+      always() && github.repository == 'agavra/tuicr' &&
       (needs.publish.result == 'success' ||
        (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'build-binaries' && github.event.inputs.version != ''))
     runs-on: ${{ matrix.os }}

@@ -1,0 +1,40 @@
+version: "3"
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  build:
+    desc: Build the reviewer binary to target/release/tuicr
+    cmds:
+      - cargo build --release --locked
+
+  run:
+    desc: Build and open the Prdesk dashboard (pass options after --)
+    interactive: true
+    deps: [build]
+    cmds:
+      - ./scripts/prdesk {{.CLI_ARGS}}
+
+  test:
+    desc: Run Rust unit, integration and documentation tests
+    cmds:
+      - cargo test --locked
+
+  fmt:
+    desc: Format Rust sources
+    cmds:
+      - cargo fmt --all
+
+  lint:
+    desc: Run Clippy with warnings denied
+    cmds:
+      - cargo clippy --all-targets --locked -- -D warnings
+
+  check:
+    desc: Check Rust formatting, lint and tests without changing files
+    cmds:
+      - cargo fmt --all -- --check
+      - task: lint
+      - task: test
