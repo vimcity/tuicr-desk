@@ -62,6 +62,26 @@
           }
         }
       ]
+    },
+    "reviewRequests": {
+      "nodes": [
+        {
+          "requestedReviewer": {
+            "login": "bob"
+          }
+        },
+        {
+          "requestedReviewer": {
+            "slug": "reviewers",
+            "organization": {
+              "login": "platform"
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false
+      }
     }
   },
   {
@@ -127,6 +147,12 @@
           }
         }
       ]
+    },
+    "reviewRequests": {
+      "nodes": [],
+      "pageInfo": {
+        "hasNextPage": false
+      }
     }
   },
   {
@@ -192,6 +218,12 @@
           }
         }
       ]
+    },
+    "reviewRequests": {
+      "nodes": [],
+      "pageInfo": {
+        "hasNextPage": false
+      }
     }
   }
 ]

@@ -18,6 +18,7 @@ These keys apply only to the dashboard, not the review TUI below.
 | `S` | GitHub-native search (`repo:`, `label:`, `is:`, etc.) |
 | `R`, `n` | Refresh first window; load next page |
 | `s` | Cycle updated / smallest diff / created / repository sorting |
+| `p` | Show/hide the side preview on wide terminals |
 | `d` | Expand details; `j/k` or PageUp/Down scroll; Esc closes |
 | `t` | Threads: j/k select, r reply, x resolve/reopen, R reload, Esc back |
 | `Alt-Enter` | Newline while composing a thread reply; Enter previews it |

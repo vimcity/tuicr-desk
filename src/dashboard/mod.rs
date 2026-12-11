@@ -76,6 +76,7 @@ pub(super) struct Dashboard {
     message: String,
     help: bool,
     details: bool,
+    preview: bool,
     viewport: usize,
 }
 impl Dashboard {
@@ -103,6 +104,7 @@ impl Dashboard {
             message: String::new(),
             help: false,
             details: false,
+            preview: true,
             viewport: 1,
         }
     }
@@ -598,6 +600,10 @@ pub fn run(
                 app.load(true);
             }
             KeyCode::Char('n') => app.load(false),
+            KeyCode::Char('p') => {
+                app.preview = !app.preview;
+                app.details = false;
+            }
             KeyCode::Char('d') => {
                 app.details = !app.details;
                 app.detail_scroll = 0;
@@ -626,7 +632,9 @@ pub fn run(
             KeyCode::Char('B') => app.open_browser(),
             KeyCode::Enter => {
                 if let Some(row) = app.queue().selected().cloned() {
-                    let suspension = terminal.suspend()?;
+                    app.message = format!("Opening {}… loading review", row.key());
+                    terminal.draw(|f| render::draw(f, &mut app, &theme))?;
+                    let suspension = terminal.suspend_for_tui()?;
                     let mut command = Command::new(std::env::current_exe()?);
                     command.arg("--no-update-check");
                     if let Some(theme) = &review_theme {

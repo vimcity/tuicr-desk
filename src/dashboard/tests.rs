@@ -361,13 +361,7 @@ fn dashboard_resizes_without_panics_and_colors_diff_counts() {
                 .iter()
                 .map(|c| c.symbol())
                 .collect();
-            for fragment in [
-                "platform/api#1",
-                "+142",
-                "-27",
-                "fix/drafts",
-                "checks passed",
-            ] {
+            for fragment in ["platform/api#1", "+142", "-27", "fix/drafts", " ✓"] {
                 assert!(text.contains(fragment), "{width}x{height}: {fragment}");
             }
             let cell = terminal
@@ -482,10 +476,10 @@ fn detail_sections_use_shared_theme_roles_and_keep_all_metadata() {
             "Commit",
             "main",
             &row.head_ref_oid,
-            &row.body,
         ] {
             assert!(text.contains(value), "missing detail: {value}");
         }
+        assert!(text.replace('\n', "").contains(&row.body));
     }
 }
 
@@ -566,4 +560,139 @@ fn expanded_details_are_safe_at_small_sizes_with_long_unicode_or_control_charact
                 .all(|c| !c.symbol().contains('\u{1b}'))
         );
     }
+}
+
+#[test]
+fn compact_status_rows_keep_semantic_colors_and_selection_fill() {
+    for palette in [
+        ThemeArg::CatppuccinFrappe,
+        ThemeArg::CatppuccinLatte,
+        ThemeArg::Dark,
+    ] {
+        let theme = resolve_theme(palette);
+        let row = fixture().remove(0);
+        let style = ratatui::style::Style::default().bg(theme.bg_highlight);
+        let line = render::compact_row(&row, &theme, 100, style);
+        for (needle, color) in [
+            ("fix/drafts", theme.branch_name),
+            ("main", theme.border_focused),
+            (" !", theme.message_warning_fg),
+            (" ✓", theme.diff_add),
+            (" 2", theme.message_warning_fg),
+        ] {
+            let span = line
+                .spans
+                .iter()
+                .find(|s| s.content.contains(needle))
+                .unwrap();
+            assert_eq!(span.style.fg, Some(color));
+            assert_eq!(span.style.bg, Some(theme.bg_highlight));
+        }
+        let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(!text.contains("checks passed") && !text.contains("team/platform"));
+    }
+}
+
+#[test]
+fn compact_status_handles_failures_unknowns_and_truncated_connections() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut row = fixture().remove(0);
+    row.review_decision = Some("CHANGES_REQUESTED".into());
+    row.commits.nodes[0]
+        .commit
+        .status_check_rollup
+        .as_mut()
+        .unwrap()
+        .state = "FAILURE".into();
+    row.review_requests
+        .as_mut()
+        .unwrap()
+        .page_info
+        .has_next_page = true;
+    let line = render::compact_row(&row, &theme, 100, Default::default());
+    for needle in [" ×", " ×"] {
+        assert_eq!(
+            line.spans
+                .iter()
+                .find(|s| s.content.contains(needle))
+                .unwrap()
+                .style
+                .fg,
+            Some(theme.diff_del)
+        );
+    }
+    assert!(line.spans.iter().any(|s| s.content.contains(" 2+")));
+    row.review_requests = None;
+    row.review_decision = None;
+    row.commits.nodes.clear();
+    let line = render::compact_row(&row, &theme, 100, Default::default());
+    for needle in [" —", " —", " —"] {
+        assert!(line.spans.iter().any(|s| s.content.contains(needle)));
+    }
+}
+
+#[test]
+fn reviewer_preview_names_users_teams_unknowns_and_more_without_controls() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut row = fixture().remove(0);
+    let requests = row.review_requests.as_mut().unwrap();
+    requests.nodes[0].requested_reviewer.as_mut().unwrap().login = Some("bob\x1b".into());
+    requests.nodes.push(model::ReviewRequest {
+        requested_reviewer: None,
+    });
+    requests.page_info.has_next_page = true;
+    let text: String = render::details_lines(&row, &theme, 80)
+        .iter()
+        .flat_map(|l| &l.spans)
+        .map(|s| s.content.as_ref())
+        .collect();
+    for needle in [
+        "@bob",
+        "@platform/reviewers",
+        "unavailable reviewer",
+        "+ more",
+    ] {
+        assert!(text.contains(needle));
+    }
+    assert!(!text.contains('\x1b'));
+}
+
+#[test]
+fn long_branch_pairs_preserve_both_ends_arrow_and_graphemes() {
+    use unicode_width::UnicodeWidthStr;
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut row = fixture().remove(0);
+    row.head_ref_name = "fix/界界👩‍💻very-long-branch".repeat(5);
+    row.base_ref_name = "release/long-base".repeat(5);
+    for width in [20, 40, 80] {
+        let spans = render::branch_pair(&row, &theme, width, Default::default());
+        let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
+        assert_eq!(text.width(), width);
+        assert!(text.contains('→'));
+        assert!(spans.iter().any(|s| s.content.starts_with("fix/")));
+        assert!(spans.iter().any(|s| s.content.starts_with("release")) || width == 20);
+    }
+}
+
+#[test]
+fn dashboard_preview_toggle_preserves_selection_and_row_statuses() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut app = Dashboard::new(options());
+    app.queue_mut().apply(batch(fixture()), true);
+    let key = app.queue().selected().unwrap().key();
+    app.preview = false;
+    let mut terminal = Terminal::new(TestBackend::new(160, 42)).unwrap();
+    terminal
+        .draw(|f| render::draw(f, &mut app, &theme))
+        .unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(!text.contains("CHANGES"));
+    assert!(text.contains(" ✓"));
+    assert_eq!(app.queue().selected().unwrap().key(), key);
 }

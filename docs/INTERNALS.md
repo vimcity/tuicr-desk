@@ -29,8 +29,9 @@ Subsystem invariants, loaded on demand from `AGENTS.md`. Cross-cutting rules and
 ## Prdesk dashboard (`src/dashboard/`)
 
 `tuicr inbox` dispatches before VCS initialization and update checks. It owns a
-`TerminalSession`; Enter suspends that session and launches `current_exe pr URL`
-with inherited stdio, theme/appearance and no update check. Resume/repaint on
+`TerminalSession`; Enter draws its loading state, releases input modes with
+`suspend_for_tui` while retaining the alternate screen, and launches
+`current_exe pr URL` with inherited stdio, theme/appearance and no update check. Resume/repaint on
 return; the child exclusively owns review sessions and revision validation.
 Dashboard list state is per scope and in memory only; late search results are
 checked against the live query. Network I/O returns owned results over one

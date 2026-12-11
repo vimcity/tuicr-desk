@@ -49,7 +49,8 @@ installed commands do not depend on keeping this checkout. To update, pull this
 fork and rerun `task install`; do not use upstream's `tuicr update`.
 
 **Keys:** `1`–`4` switch scopes, `/` filters, `S` searches, `d` expands details,
-`Enter` opens a review, and `:q` / `:wq` returns to the dashboard. `?` shows help.
+`p` toggles the side preview, `Enter` opens a review, and `:q` / `:wq` returns
+to the dashboard. `?` shows help.
 
 ## Scope and safety
 

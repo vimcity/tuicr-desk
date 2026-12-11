@@ -10,6 +10,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
+use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::ui::metadata::{self, Tone};
@@ -26,12 +27,12 @@ fn fit(text: &str, width: usize) -> String {
     let text = clean(text);
     let mut result = String::new();
     let mut used = 0;
-    for c in text.chars() {
-        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+    for c in text.graphemes(true) {
+        let w = c.width();
         if used + w > width {
             break;
         }
-        result.push(c);
+        result.push_str(c);
         used += w;
     }
     result.push_str(&" ".repeat(width.saturating_sub(used)));
@@ -124,7 +125,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         layout[1],
     );
     let body = layout[2];
-    if body.width >= 135 && !app.details {
+    if body.width >= 135 && app.preview && !app.details {
         let panes = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
@@ -171,7 +172,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         })),
         layout[3],
     );
-    frame.render_widget(Paragraph::new(" j/k select · Enter review · / filter · S search · R refresh · s sort · d details · ? help · q quit").style(Style::default().fg(theme.fg_dim)), layout[4]);
+    frame.render_widget(Paragraph::new(" j/k select · Enter review · / filter · S search · R refresh · s sort · p preview · d details · ? help · q quit").style(Style::default().fg(theme.fg_dim)), layout[4]);
     if app.threads.is_some() {
         threads(frame, app, theme, body);
     }
@@ -199,7 +200,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     }
     if app.help {
         frame.render_widget(Clear, body);
-        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  d       Toggle full details; available even in narrow terminals\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
+        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Icons    review ·  checks ·  requested reviewers ·  open threads\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
     }
     if let Some(confirm) = &app.confirm {
         let popup = centered(body, 85, 11);
@@ -278,25 +279,158 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
             style.add_modifier(Modifier::BOLD),
         )));
         if row_height == 4 {
-            lines.push(Line::from(Span::styled(
-                fit(
-                    &format!(
-                        "  {} → {} · {} · {} · {} · {}",
-                        row.head_ref_name,
-                        row.base_ref_name,
-                        row.review(),
-                        row.checks(),
-                        row.open_threads(),
-                        row.labels()
-                    ),
-                    width,
-                ),
-                style.fg(theme.fg_secondary),
-            )));
+            lines.push(compact_row(row, theme, width, style));
             lines.push(Line::from(""));
         }
     }
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn review_tone(row: &Row) -> Tone {
+    match row.review_decision.as_deref() {
+        Some("APPROVED") => Tone::Success,
+        Some("CHANGES_REQUESTED") => Tone::Failure,
+        Some("REVIEW_REQUIRED") => Tone::Pending,
+        _ => Tone::Muted,
+    }
+}
+fn checks_tone(row: &Row) -> Tone {
+    match row
+        .commits
+        .nodes
+        .last()
+        .and_then(|n| n.commit.status_check_rollup.as_ref())
+        .map(|s| s.state.as_str())
+    {
+        Some("SUCCESS") => Tone::Success,
+        Some("FAILURE" | "ERROR") => Tone::Failure,
+        Some("PENDING" | "EXPECTED") => Tone::Pending,
+        _ => Tone::Muted,
+    }
+}
+fn status_mark(tone: Tone) -> &'static str {
+    match tone {
+        Tone::Success => "✓",
+        Tone::Failure => "×",
+        Tone::Pending => "!",
+        _ => "—",
+    }
+}
+fn ellipsis(value: &str, width: usize) -> String {
+    let value = clean(value);
+    if width == 0 {
+        String::new()
+    } else if value.width() > width {
+        format!("{}…", fit(&value, width - 1).trim_end())
+    } else {
+        value
+    }
+}
+
+pub(super) fn branch_pair(
+    row: &Row,
+    theme: &Theme,
+    width: usize,
+    style: Style,
+) -> Vec<Span<'static>> {
+    let prefix = "   ";
+    let arrow = " → ";
+    if width < prefix.width() + arrow.width() {
+        return vec![Span::styled(" ".repeat(width), style)];
+    }
+    let remaining = width - prefix.width() - arrow.width();
+    let base_width = clean(&row.base_ref_name).width().min(remaining / 2).min(18);
+    let mut spans = vec![
+        Span::styled(prefix, style.fg(theme.branch_name)),
+        Span::styled(
+            ellipsis(&row.head_ref_name, remaining - base_width),
+            style.fg(theme.branch_name),
+        ),
+        Span::styled(arrow, style.fg(theme.fg_dim)),
+        Span::styled(
+            ellipsis(&row.base_ref_name, base_width),
+            style.fg(theme.border_focused),
+        ),
+    ];
+    let used: usize = spans.iter().map(|s| s.content.width()).sum();
+    spans.push(Span::styled(" ".repeat(width.saturating_sub(used)), style));
+    spans
+}
+
+pub(super) fn compact_row(row: &Row, theme: &Theme, width: usize, style: Style) -> Line<'static> {
+    let review = review_tone(row);
+    let checks = checks_tone(row);
+    let mut status = vec![
+        metadata::text(format!(" {}  ", status_mark(review)), review, theme),
+        metadata::text(format!(" {}", status_mark(checks)), checks, theme),
+    ];
+    if width >= 52 {
+        let (count, tone) =
+            row.review_requests
+                .as_ref()
+                .map_or(("—".into(), Tone::Muted), |requests| {
+                    (
+                        format!(
+                            "{}{}",
+                            requests.nodes.len(),
+                            if requests.page_info.has_next_page {
+                                "+"
+                            } else {
+                                ""
+                            }
+                        ),
+                        if requests.nodes.is_empty() {
+                            Tone::Muted
+                        } else {
+                            Tone::Pending
+                        },
+                    )
+                });
+        status.push(metadata::text(format!("   {count}"), tone, theme));
+    }
+    if width >= 72 {
+        let count = row.open_threads().trim_end_matches(" open").to_string();
+        status.push(metadata::text(
+            format!("   {count}"),
+            if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
+                Tone::Pending
+            } else {
+                Tone::Muted
+            },
+            theme,
+        ));
+    }
+    for span in &mut status {
+        span.style = style.patch(span.style);
+    }
+    let status_width: usize = status.iter().map(|s| s.content.width()).sum();
+    let mut spans = branch_pair(row, theme, width.saturating_sub(status_width + 1), style);
+    spans.push(Span::styled(" ", style));
+    spans.extend(status);
+    Line::from(spans).style(style)
+}
+
+fn reviewers(row: &Row, theme: &Theme) -> Line<'static> {
+    let mut spans = vec![metadata::text(" Reviewers ", Tone::Muted, theme)];
+    match &row.review_requests {
+        None => spans.push(metadata::text("—", Tone::Muted, theme)),
+        Some(requests) => {
+            for request in &requests.nodes {
+                let name = request
+                    .requested_reviewer
+                    .as_ref()
+                    .map_or_else(|| "unavailable reviewer".into(), |r| r.label());
+                spans.push(metadata::chip(&name, theme));
+                spans.push(Span::raw(" "));
+            }
+            if requests.page_info.has_next_page {
+                spans.push(metadata::text("+ more", Tone::Muted, theme));
+            } else if requests.nodes.is_empty() {
+                spans.push(metadata::text("None requested", Tone::Muted, theme));
+            }
+        }
+    }
+    Line::from(spans)
 }
 
 fn details(frame: &mut Frame, row: Option<&Row>, theme: &Theme, area: Rect, scroll: u16) {
@@ -329,24 +463,8 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
         "MERGED" => Tone::Accent,
         _ => Tone::Muted,
     };
-    let review_tone = match row.review_decision.as_deref() {
-        Some("APPROVED") => Tone::Success,
-        Some("CHANGES_REQUESTED") => Tone::Failure,
-        Some("REVIEW_REQUIRED") => Tone::Pending,
-        _ => Tone::Muted,
-    };
-    let checks_tone = match row
-        .commits
-        .nodes
-        .last()
-        .and_then(|n| n.commit.status_check_rollup.as_ref())
-        .map(|s| s.state.as_str())
-    {
-        Some("SUCCESS") => Tone::Success,
-        Some("FAILURE" | "ERROR") => Tone::Failure,
-        Some("PENDING" | "EXPECTED") => Tone::Pending,
-        _ => Tone::Muted,
-    };
+    let review_tone = review_tone(row);
+    let checks_tone = checks_tone(row);
     let threads_tone = if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
         Tone::Pending
     } else if row.review_threads.page_info.has_next_page {
@@ -390,6 +508,7 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
         metadata::field(
             "Branches",
             [
+                Span::styled(" ", Style::default().fg(theme.branch_name)),
                 Span::styled(
                     clean(&row.head_ref_name),
                     Style::default().fg(theme.branch_name),
@@ -397,7 +516,7 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
                 metadata::text(" → ", Tone::Muted, theme),
                 Span::styled(
                     clean(&row.base_ref_name),
-                    Style::default().fg(theme.branch_name),
+                    Style::default().fg(theme.border_focused),
                 ),
             ],
             theme,
@@ -410,6 +529,7 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
             Span::raw(" "),
             metadata::badge(row.checks(), checks_tone, theme),
         ]),
+        reviewers(row, theme),
         metadata::field(
             "Threads",
             [metadata::badge(&row.open_threads(), threads_tone, theme)],
@@ -475,11 +595,11 @@ pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<
             theme,
         )));
     } else {
-        lines.extend(
-            row.body
-                .lines()
-                .map(|line| Line::from(metadata::text(format!(" {line}"), Tone::Primary, theme))),
-        );
+        lines.extend(crate::ui::comment_panel::markdown_body_lines(
+            theme,
+            &multiline(&row.body),
+            width.saturating_sub(2).max(1),
+        ));
     }
     lines.extend([
         Line::default(),
