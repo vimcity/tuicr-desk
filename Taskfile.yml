@@ -10,6 +10,16 @@ tasks:
     cmds:
       - cargo build --release --locked
 
+  install:
+    desc: Build and install tuicr and prdesk to ~/.local/bin (override INSTALL_DIR)
+    vars:
+      INSTALL_DIR: '{{.INSTALL_DIR | default (printf "%s/.local/bin" .HOME)}}'
+    cmds:
+      - task: build
+      - mkdir -p "{{.INSTALL_DIR}}"
+      - install -m 755 target/release/tuicr "{{.INSTALL_DIR}}/tuicr"
+      - install -m 755 scripts/prdesk "{{.INSTALL_DIR}}/prdesk"
+
   run:
     desc: Build and open the Prdesk dashboard (pass options after --)
     interactive: true

@@ -34,6 +34,20 @@ The binary is `target/release/tuicr`; `scripts/prdesk` launches `tuicr inbox`.
 No checkout is needed to review a PR. With [Task](https://taskfile.dev/), use
 `task build`, `task run` and `task check`.
 
+Install the built binary and dashboard launcher for use from any directory:
+
+```sh
+task install                        # ~/.local/bin/{tuicr,prdesk}
+# Or from the sibling pr-tui repository: task prdesk:install
+# Custom destination: task install INSTALL_DIR="$HOME/bin"
+prdesk                              # dashboard
+tuicr pr https://github.com/OWNER/REPO/pull/123
+```
+
+Ensure the install directory is on `PATH`. Installation copies files; the
+installed commands do not depend on keeping this checkout. To update, pull this
+fork and rerun `task install`; do not use upstream's `tuicr update`.
+
 **Keys:** `1`–`4` switch scopes, `/` filters, `S` searches, `d` expands details,
 `Enter` opens a review, and `:q` / `:wq` returns to the dashboard. `?` shows help.
 
