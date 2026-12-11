@@ -9,8 +9,8 @@ def main(s: Scenario) -> None:
     tui.wait_for("3 shown")
     assert "Prdesk" in tui.screen().splitlines()[0], "padding belongs around text, not in empty chrome rows"
     assert "3 shown / 3 loaded" not in tui.screen(), "equal loaded/shown counts repeat the same information"
-    for value in ("review !", "checks ✓", "2 reviewers", "1 thread"):
-        tui.check(value, f"row status needs a readable label, not an ambiguous glyph: {value}")
+    tui.check(r"! ✓", "rows carry the review/checks status glyphs")
+    tui.check(r"1●", "rows carry the open-thread marker")
     assert tui.screen().count("Preserve draft comments") == 1, "preview unnecessarily repeats the visible row title"
     print("DASHBOARD HIERARCHY\n" + tui.screen(colors=True))
     tui.keys("q").wait_exit()

@@ -20,6 +20,7 @@ These keys apply only to the dashboard, not the review TUI below.
 | `s` | Cycle updated / smallest diff / created / repository sorting |
 | `p` | Show/hide the side preview on wide terminals |
 | `d` | Expand details; `j/k` or PageUp/Down scroll; Esc closes |
+| `Ctrl-D` / `Ctrl-U` | Scroll half a page (expanded details when open, else the queue) |
 | `t` | Threads: j/k select, r reply, x resolve/reopen, R reload, Esc back |
 | `Alt-Enter` | Newline while composing a thread reply; Enter previews it |
 | `m` | Confirm merge; 1 squash / 2 merge commit / 3 rebase if allowed |

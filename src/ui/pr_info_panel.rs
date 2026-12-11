@@ -93,9 +93,8 @@ pub fn issue_comments_render_height(app: &App) -> usize {
         return 0;
     }
     let mut height = if app.is_single_file_view { 0 } else { 1 };
-    let width = app.diff_state.viewport_width.max(1);
-    for comment in &info.issue_comments {
-        height += issue_comment_display_lines(comment, width);
+    for idx in 0..info.issue_comments.len() {
+        height += issue_comment_display_lines(app, idx);
     }
     height
 }
@@ -138,7 +137,6 @@ pub fn append_issue_comments_section(
     lines: &mut Vec<Line<'static>>,
     line_idx: &mut usize,
     current_line_idx: usize,
-    content_width: usize,
     visible: (usize, usize),
 ) {
     let Some(info) = app.pr_info.as_ref() else {
@@ -162,22 +160,19 @@ pub fn append_issue_comments_section(
     }
 
     let note_type = CommentType::from_id("note");
-    let presentation = CommentTypePresentation {
-        label: app.comment_type_label(&note_type),
-        color: app.comment_type_color(&note_type),
-    };
-    for comment in &info.issue_comments {
-        // Derive the row count from the width the box is actually formatted at
-        // — `content_width` is the viewport minus the indicator column, which is
-        // exactly the offset `issue_comment_display_lines` expects.
-        let rows = issue_comment_display_lines(comment, content_width.saturating_add(1));
+    let boxes = issue_comment_boxes(app, &note_type);
+    for idx in 0..info.issue_comments.len() {
+        // Derive the row count from the rendered box itself — the annotation
+        // counters read the same cached lines, so the two cannot drift.
+        let Some(box_lines) = boxes.get(idx) else {
+            continue;
+        };
+        let rows = box_lines.len();
         if !crate::ui::diff_view::comment_box_visible(*line_idx, rows, visible) {
             crate::ui::diff_view::skip_comment_box(lines, line_idx, rows);
             continue;
         }
-        for mut comment_line in
-            format_issue_comment_lines(&app.theme, comment, content_width, &presentation)
-        {
+        for mut comment_line in box_lines.iter().cloned() {
             let indicator = cursor_indicator(*line_idx, current_line_idx);
             comment_line.spans.insert(
                 0,
@@ -349,27 +344,62 @@ pub fn build_pr_info_lines(
     lines
 }
 
-pub fn issue_comment_display_lines(
-    comment: &PullRequestIssueComment,
-    viewport_width: usize,
-) -> usize {
-    comment_panel::comment_box_rows(&comment.body, viewport_width)
+/// Rendered issue-comment boxes, shared by the annotation counters and the
+/// renderer so row counts and drawn lines are the same object. Cached on
+/// (width, comments); `App::set_theme` drops the cache.
+pub(crate) struct IssueCommentsCache {
+    width: usize,
+    comments: Vec<PullRequestIssueComment>,
+    boxes: Arc<Vec<Vec<Line<'static>>>>,
 }
 
-fn format_issue_comment_lines(
-    theme: &Theme,
-    comment: &PullRequestIssueComment,
-    width: usize,
-    presentation: &CommentTypePresentation,
-) -> Vec<Line<'static>> {
-    comment_panel::format_comment_lines(
-        theme,
-        presentation.clone(),
-        &comment.body,
-        None,
+pub fn issue_comment_boxes(app: &App, note_type: &CommentType) -> Arc<Vec<Vec<Line<'static>>>> {
+    let Some(info) = app.pr_info.as_ref() else {
+        return Arc::new(Vec::new());
+    };
+    if info.issue_comments.is_empty() {
+        return Arc::new(Vec::new());
+    }
+    // One column stays for the per-line cursor indicator the renderer prepends.
+    let width = app.diff_state.viewport_width.saturating_sub(1);
+    let mut cache = app.issue_comments_cache.borrow_mut();
+    if let Some(hit) = cache
+        .as_ref()
+        .filter(|hit| hit.width == width && hit.comments == info.issue_comments)
+    {
+        return Arc::clone(&hit.boxes);
+    }
+    let presentation = CommentTypePresentation {
+        label: app.comment_type_label(note_type),
+        color: app.comment_type_color(note_type),
+    };
+    let boxes = Arc::new(
+        info.issue_comments
+            .iter()
+            .map(|comment| {
+                comment_panel::format_rendered_comment_lines(
+                    &app.theme,
+                    presentation.clone(),
+                    &comment.body,
+                    width,
+                    comment.author.as_deref(),
+                )
+            })
+            .collect(),
+    );
+    *cache = Some(IssueCommentsCache {
         width,
-        comment.author.as_deref(),
-    )
+        comments: info.issue_comments.clone(),
+        boxes: Arc::clone(&boxes),
+    });
+    boxes
+}
+
+pub fn issue_comment_display_lines(app: &App, idx: usize) -> usize {
+    let note_type = CommentType::from_id("note");
+    issue_comment_boxes(app, &note_type)
+        .get(idx)
+        .map_or(0, Vec::len)
 }
 
 fn push_section_header(lines: &mut Vec<Line<'static>>, theme: &Theme, title: String) {

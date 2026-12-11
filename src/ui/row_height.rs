@@ -50,6 +50,7 @@ pub(crate) fn annotation_row_height(app: &App, idx: usize) -> usize {
                     &app.theme,
                     summary,
                     app.forge_kind(),
+                    app.diff_state.viewport_width,
                 )
                 .into_iter()
                 .nth(row)
@@ -676,11 +677,16 @@ mod tests {
             Some(2),
         )
         .expect("expand gap");
+        // Rendered Markdown boxes (summaries, issue comments) wrap at the
+        // viewport width the counters use; model production's invariant that
+        // the two agree before any annotation rebuild.
+        app.diff_state.viewport_width = 60;
         app
     }
 
     fn render_diff(app: &mut App, mode: DiffViewMode, w: u16, h: u16) {
         app.diff_view_mode = mode;
+        app.diff_state.viewport_width = w as usize;
         app.rebuild_annotations();
         let backend = TestBackend::new(w, h);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1054,7 +1060,7 @@ mod tests {
             "{:?}",
             rows[0]
         );
-        assert!(rows.iter().any(|r| r.contains("a long review summary")));
+        assert!(rows.iter().any(|r| r.contains("a long review")));
         // cursor elsewhere: spaced blank gutter on the header, one-column on rows
         let (rows, _) = build_section(&app, 5, (0, 1000));
         assert!(

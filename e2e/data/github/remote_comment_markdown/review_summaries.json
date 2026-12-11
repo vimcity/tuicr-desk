@@ -1,0 +1,26 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "reviews": {
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": [
+      {
+       "id": "1001",
+       "state": "COMMENTED",
+       "body": "## CodeFusion Code Review\n\n<details>\n<summary>Summary</summary>\n\nThis increment adds **worktree ignores**. No new findings.\n\n</details>\n\n<!-- codefusion_timing: 166s -->\n\n- Configuration: local worktree directories are ignored",
+       "author": {
+        "login": "svcacct-sie-fusion"
+       },
+       "submittedAt": "2026-01-02T05:00:00Z",
+       "url": "https://github.com/octo/demo/pull/1#pullrequestreview-1001"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1458,6 +1458,7 @@ pub(super) fn append_review_comments_section<'a>(
             &app.theme,
             summary,
             app.forge_kind(),
+            app.diff_state.viewport_width,
         );
         push_with_indicator(lines, line_idx, current_line_idx, &app.theme, rows);
     }

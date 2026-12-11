@@ -122,7 +122,7 @@ impl App {
                 .push(AnnotatedLine::ReviewCommentsHeader);
         }
         for (summary_idx, summary) in self.forge_review_summaries.iter().enumerate() {
-            let summary_lines = crate::forge::remote_comments::summary_display_lines(summary);
+            let summary_lines = crate::ui::comment_panel::remote_summary_lines(self, summary).len();
             for _ in 0..summary_lines {
                 self.line_annotations
                     .push(AnnotatedLine::RemoteReviewSummaryLine { summary_idx });
@@ -165,11 +165,9 @@ impl App {
                 self.line_annotations
                     .push(AnnotatedLine::IssueCommentsHeader);
             }
-            for (comment_idx, comment) in info.issue_comments.iter().enumerate() {
-                let comment_lines = crate::ui::pr_info_panel::issue_comment_display_lines(
-                    comment,
-                    self.diff_state.viewport_width,
-                );
+            for (comment_idx, _comment) in info.issue_comments.iter().enumerate() {
+                let comment_lines =
+                    crate::ui::pr_info_panel::issue_comment_display_lines(self, comment_idx);
                 for _ in 0..comment_lines {
                     self.line_annotations
                         .push(AnnotatedLine::IssueComment { comment_idx });

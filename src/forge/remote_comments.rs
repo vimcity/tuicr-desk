@@ -232,16 +232,6 @@ pub fn thread_display_lines(thread: &RemoteReviewThread) -> usize {
     thread_display_comment_indices(thread).len()
 }
 
-/// Count the number of rendered lines a review summary occupies in the
-/// diff view's review-scope area. Layout must match
-/// `ui::comment_panel::format_remote_review_summary_lines`:
-/// - 1 header line (`├── [github @author commented] ──`)
-/// - 1 body line per `\n`-split line in the summary body
-/// - 1 footer line (`╰────`)
-pub fn summary_display_lines(summary: &RemoteReviewSummary) -> usize {
-    1 + summary.body.split('\n').count() + 1
-}
-
 /// Group threads by file path for export grouping. Preserves the input
 /// order within each file.
 pub fn group_threads_by_path(

@@ -28,6 +28,7 @@ impl App {
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
         self.pr_info_rows_cache.replace(None);
+        self.issue_comments_cache.replace(None);
     }
 
     /// `Esc` on the picker itself (not the filter draft): revert the live

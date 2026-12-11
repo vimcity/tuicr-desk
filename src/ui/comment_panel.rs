@@ -480,18 +480,17 @@ fn draft_suffix(comment: &crate::forge::remote_comments::RemoteReviewComment) ->
 /// Format a remote review summary (the body of a `PullRequestReview`) as a
 /// box with a `[forge @author <state>]` header. Renders at review scope —
 /// no line anchor — so the top corner is `╭`, not the line-anchored `├`.
+/// The body is fully rendered Markdown: markers and raw HTML noise are gone.
 pub fn format_remote_review_summary_lines(
     theme: &Theme,
     summary: &crate::forge::remote_comments::RemoteReviewSummary,
     forge_kind: Option<ForgeKind>,
+    width: usize,
 ) -> Vec<Line<'static>> {
-    let badge_fg = theme.diff_hunk_header;
-    let border_fg = theme.diff_hunk_header;
-    let body_fg = theme.fg_secondary;
-
-    let badge_style = Style::default().fg(badge_fg).add_modifier(Modifier::BOLD);
-    let border_style = Style::default().fg(border_fg);
-    let body_style = Style::default().fg(body_fg);
+    let badge_style = Style::default()
+        .fg(theme.diff_hunk_header)
+        .add_modifier(Modifier::BOLD);
+    let border_style = Style::default().fg(theme.diff_hunk_header);
 
     let author = summary.author.as_deref().unwrap_or("unknown");
     let mut badge_text = format!("[{} @{author}", forge_badge_label(forge_kind));
@@ -512,11 +511,13 @@ pub fn format_remote_review_summary_lines(
     header.push(Span::styled("─".repeat(28), border_style));
     result.push(Line::from(header));
 
-    for line in summary.body.split('\n') {
-        result.push(Line::from(vec![
-            Span::styled("    │  ".to_string(), border_style),
-            Span::styled(tabify(line), body_style),
-        ]));
+    // Rendered at the width counters use, so annotation rows and the drawn
+    // box cannot drift apart.
+    let body_area = width.saturating_sub(6).max(1);
+    for mut line in super::markdown_preview::render(theme, &summary.body, body_area) {
+        line.spans
+            .insert(0, Span::styled("    │  ".to_string(), border_style));
+        result.push(line);
     }
 
     result.push(Line::from(vec![Span::styled(
@@ -525,6 +526,17 @@ pub fn format_remote_review_summary_lines(
     )]));
 
     result
+}
+
+/// Summary lines at the width every counter (annotations, navigation, row
+/// heights) agrees on. Single source of truth for review-scope summary rows.
+pub fn remote_summary_lines(app: &App, summary: &crate::forge::remote_comments::RemoteReviewSummary) -> Vec<Line<'static>> {
+    format_remote_review_summary_lines(
+        &app.theme,
+        summary,
+        app.forge_kind(),
+        app.diff_state.viewport_width,
+    )
 }
 
 fn forge_badge_label(kind: Option<ForgeKind>) -> &'static str {
@@ -581,13 +593,65 @@ pub fn format_comment_lines(
     width: usize,
     author: Option<&str>,
 ) -> Vec<Line<'static>> {
-    let type_style = styles::comment_type_style(theme, comment_type.color);
-    let border_style = match author {
+    // "    │  " is the per-line content prefix; everything past that is content.
+    // Subtract two extra: one so ratatui never wraps an exact-fit line, and
+    // one so the terminal cursor at end-of-segment stays clear of the border.
+    let content_area = width.saturating_sub(BORDER_PREFIX_WIDTH + 2);
+    // Highlight the body as a whole so multi-line constructs (e.g. fenced code)
+    // carry state across lines.
+    let mut body_lines = markdown_body_lines(theme, content, content_area);
+    for line in &mut body_lines {
+        line.spans
+            .insert(0, Span::styled(BORDER_PREFIX, border_style_for(theme, &comment_type, author)));
+    }
+    comment_box(theme, &comment_type, author, line_range, width, body_lines)
+}
+
+/// Read-only comment box whose body is fully rendered Markdown (remote issue
+/// comments): markers, raw HTML and image syntax are replaced by their
+/// rendered form. Shares the box chrome with `format_comment_lines`; only the
+/// body pass differs.
+pub fn format_rendered_comment_lines(
+    theme: &Theme,
+    comment_type: CommentTypePresentation,
+    content: &str,
+    width: usize,
+    author: Option<&str>,
+) -> Vec<Line<'static>> {
+    let content_area = width.saturating_sub(BORDER_PREFIX_WIDTH + 2);
+    let mut body_lines = super::markdown_preview::render(theme, content, content_area);
+    for line in &mut body_lines {
+        line.spans
+            .insert(0, Span::styled(BORDER_PREFIX, border_style_for(theme, &comment_type, author)));
+    }
+    comment_box(theme, &comment_type, author, None, width, body_lines)
+}
+
+fn border_style_for(
+    theme: &Theme,
+    comment_type: &CommentTypePresentation,
+    author: Option<&str>,
+) -> Style {
+    match author {
         Some(name) => Style::default()
             .fg(super::metadata::username_color(name, theme))
             .add_modifier(ratatui::style::Modifier::BOLD),
         None => styles::comment_border_style(theme, comment_type.color),
-    };
+    }
+}
+
+/// Box chrome shared by the source-preserving and rendered bodies: badge
+/// header, bordered content lines and the bottom rule.
+fn comment_box(
+    theme: &Theme,
+    comment_type: &CommentTypePresentation,
+    author: Option<&str>,
+    line_range: Option<LineRange>,
+    width: usize,
+    body_lines: Vec<Line<'static>>,
+) -> Vec<Line<'static>> {
+    let type_style = styles::comment_type_style(theme, comment_type.color);
+    let border_style = border_style_for(theme, comment_type, author);
 
     // `None` comments have an empty label: drop the `[TYPE]` badge, keeping the
     // author tag when present so per-author coloring still reads.
@@ -605,19 +669,12 @@ pub fn format_comment_lines(
         None => String::new(),
     };
 
-    // "    │  " is the per-line content prefix; everything past that is content.
-    // Subtract two extra: one so ratatui never wraps an exact-fit line, and
-    // one so the terminal cursor at end-of-segment stays clear of the border.
-    let content_area = width.saturating_sub(BORDER_PREFIX_WIDTH + 2);
-
     let mut result = Vec::new();
 
     let top_corner = if line_range.is_some() { '├' } else { '╭' };
     let top_prefix = format!("    {top_corner}── ");
 
     // Top border — fill dynamically so total line = width.
-    // top_prefix = 8 cols, then the badge (width depends on author), then
-    // optional line_info, then `─` fill out to `width`.
     let top_fill = width.saturating_sub(8 + badge_width + line_info.width());
     let mut header = vec![Span::styled(top_prefix, border_style)];
     if let Some(author) = author {
@@ -636,12 +693,6 @@ pub fn format_comment_lines(
     ]);
     result.push(Line::from(header));
 
-    // Content lines — markdown-highlighted, pre-wrapped at content_area.
-    let mut body_lines = markdown_body_lines(theme, content, content_area);
-    for line in &mut body_lines {
-        line.spans
-            .insert(0, Span::styled(BORDER_PREFIX, border_style));
-    }
     result.extend(body_lines);
 
     // Bottom border — "    ╰" = 5 chars, fill to width
@@ -1337,7 +1388,7 @@ mod tests {
         };
 
         let lines =
-            format_remote_review_summary_lines(&test_theme(), &summary, Some(ForgeKind::GitHub));
+            format_remote_review_summary_lines(&test_theme(), &summary, Some(ForgeKind::GitHub), 80);
         let header = lines[0]
             .spans
             .iter()

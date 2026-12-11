@@ -1,4 +1,5 @@
 //! Cross-repository attention queue. The existing PR TUI remains the review engine.
+mod cache;
 mod client;
 mod model;
 mod render;
@@ -89,7 +90,7 @@ impl Dashboard {
         };
         let mut queues = HashMap::new();
         queues.insert(scope, Queue::default());
-        Self {
+        let mut dashboard = Self {
             options,
             scope,
             queues,
@@ -106,7 +107,9 @@ impl Dashboard {
             details: false,
             preview: true,
             viewport: 1,
-        }
+        };
+        cache::restore(&mut dashboard);
+        dashboard
     }
     fn queue(&self) -> &Queue {
         &self.queues[&self.scope]
@@ -172,7 +175,10 @@ impl Dashboard {
                         }
                         let queue = self.queues.entry(scope).or_default();
                         match result {
-                            Ok(batch) => queue.apply(batch, replace),
+                            Ok(batch) => {
+                                queue.apply(batch, replace);
+                                cache::persist(self);
+                            }
                             Err(e) => queue.error = Some(format!("{e:#}")),
                         }
                     }
@@ -603,6 +609,28 @@ pub fn run(
             KeyCode::Char('p') => {
                 app.preview = !app.preview;
                 app.details = false;
+            }
+            KeyCode::Char('d') | KeyCode::Char('u')
+                if key.modifiers.contains(KeyModifiers::CONTROL) =>
+            {
+                // Ctrl-D/Ctrl-U scroll half a viewport. They must be matched
+                // before the plain `d` toggle: crossterm reports Ctrl-D as
+                // Char('d') with the CONTROL modifier.
+                // viewport is roughly half the body height (rows are 4 lines tall
+                // when the pane is roomy), so one viewport is about a half-page.
+                let step = (app.viewport.max(1) * 2) as isize;
+                let down = key.code == KeyCode::Char('d');
+                if app.details {
+                    if down {
+                        app.detail_scroll = app.detail_scroll.saturating_add(step as u16);
+                    } else {
+                        app.detail_scroll = app.detail_scroll.saturating_sub(step as u16);
+                    }
+                } else if down {
+                    app.queue_mut().move_by(step);
+                } else {
+                    app.queue_mut().move_by(-step);
+                }
             }
             KeyCode::Char('d') => {
                 app.details = !app.details;

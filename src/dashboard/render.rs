@@ -259,7 +259,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     }
     if app.help {
         frame.render_widget(Clear, body);
-        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Status  review/checks: ✓ passed, ! pending, × failed, — unknown\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
+        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Ctrl-D/U Scroll half a page (details when open, else the queue)\n  Status  row glyphs: review ✓ passed, ! pending, × failed, — unknown, then checks the same way; ●N open threads\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
     }
     if let Some(confirm) = &app.confirm {
         let popup = centered(body, 85, 11);
@@ -476,59 +476,32 @@ pub(super) fn branch_pair(
 pub(super) fn compact_row(row: &Row, theme: &Theme, width: usize, style: Style) -> Line<'static> {
     let review = review_tone(row);
     let checks = checks_tone(row);
-    let mut status = vec![
-        metadata::text(format!("review {}  ", status_mark(review)), review, theme),
-        metadata::text(format!("checks {}", status_mark(checks)), checks, theme),
-    ];
-    if width >= 52 {
-        let (count, tone) =
-            row.review_requests
-                .as_ref()
-                .map_or(("—".into(), Tone::Muted), |requests| {
-                    (
-                        format!(
-                            "{}{}",
-                            requests.nodes.len(),
-                            if requests.page_info.has_next_page {
-                                "+"
-                            } else {
-                                ""
-                            }
-                        ),
-                        if requests.nodes.is_empty() {
-                            Tone::Muted
-                        } else {
-                            Tone::Pending
-                        },
-                    )
-                });
-        status.push(metadata::text(
-            format!(
-                "  {count} {}",
-                if count == "1" {
-                    "reviewer"
-                } else {
-                    "reviewers"
-                }
-            ),
-            tone,
-            theme,
-        ));
-    }
-    if width >= 72 {
-        let count = row.open_threads().trim_end_matches(" open").to_string();
-        status.push(metadata::text(
-            format!(
-                "  {count} {}",
-                if count == "1" { "thread" } else { "threads" }
-            ),
-            if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
-                Tone::Pending
-            } else {
-                Tone::Muted
-            },
-            theme,
-        ));
+    // Bare status glyphs (review, checks) plus an open-thread marker; the
+    // labelled text lives in the preview and details panes.
+    let mut status = vec![metadata::text(status_mark(review).to_string(), review, theme)];
+    status.push(metadata::text(
+        format!(" {}", status_mark(checks)),
+        checks,
+        theme,
+    ));
+    let open = row
+        .review_threads
+        .nodes
+        .iter()
+        .filter(|t| !t.is_resolved)
+        .count();
+    if open > 0 || row.review_threads.page_info.has_next_page {
+        let count = if row.review_threads.page_info.has_next_page {
+            format!("{open}+")
+        } else {
+            open.to_string()
+        };
+        let tone = if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
+            Tone::Pending
+        } else {
+            Tone::Muted
+        };
+        status.push(metadata::text(format!(" {count}\u{25cf}"), tone, theme));
     }
     for span in &mut status {
         span.style = style.patch(span.style);

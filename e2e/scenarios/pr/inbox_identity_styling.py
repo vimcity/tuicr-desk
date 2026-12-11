@@ -10,6 +10,11 @@ def foreground_at(screen: str, token: str) -> tuple[int, ...]:
     return tuple(int(value) for value in colors[-1])
 
 
+def background_at(screen: str, token: str) -> tuple[int, ...]:
+    colors = re.findall(r"\x1b\[48;2;(\d+);(\d+);(\d+)m", screen[: screen.index(token)])
+    return tuple(int(value) for value in colors[-1])
+
+
 @scenario
 def main(s: Scenario) -> None:
     tui = s.start("inbox", "--theme", "catppuccin-frappe", "--refresh-seconds", "0", cols=160, rows=42)
@@ -29,8 +34,10 @@ def main(s: Scenario) -> None:
     assert foreground_at(colored, "api#1") == (140, 170, 238), "your PR should retain the original blue signal"
     assert foreground_at(colored, "worker#2") == (244, 184, 228), "other authors' PRs should retain the pink signal"
     assert foreground_at(colored, "@alice") != foreground_at(colored, "@sam"), "different names need distinct colors"
-    assert foreground_at(colored, "review !") == (229, 200, 144), (
-        "pending text needs readable yellow, not badge-background text color"
+    tui.keys("p").wait_for("Reviewers")
+    colored = tui.screen(colors=True)
+    assert background_at(colored, "review required") == (229, 200, 144), (
+        "pending status badge needs the readable yellow signal"
     )
     print("IDENTITY COLORS\n" + colored)
     tui.keys("/", "platform/api", "Enter").wait_for("1 shown")

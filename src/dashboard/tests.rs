@@ -362,7 +362,7 @@ fn dashboard_resizes_without_panics_and_colors_diff_counts() {
                 .iter()
                 .map(|c| c.symbol())
                 .collect();
-            for fragment in ["api#1", "+142", "-27", "fix/drafts", "checks ✓"] {
+            for fragment in ["api#1", "+142", "-27", "fix/drafts", "! ✓"] {
                 assert!(text.contains(fragment), "{width}x{height}: {fragment}");
             }
             let cell = terminal
@@ -582,9 +582,9 @@ fn compact_status_rows_keep_semantic_colors_and_selection_fill() {
         for (needle, color) in [
             ("fix/drafts", theme.branch_name),
             ("main", theme.border_focused),
-            ("review !", theme.pending),
-            ("checks ✓", theme.diff_add),
-            ("2 reviewers", theme.pending),
+            ("!", theme.pending),
+            ("✓", theme.diff_add),
+            ("1\u{25cf}", theme.pending),
         ] {
             let span = line
                 .spans
@@ -596,6 +596,7 @@ fn compact_status_rows_keep_semantic_colors_and_selection_fill() {
         }
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert!(!text.contains("checks passed") && !text.contains("team/platform"));
+        assert!(!text.contains("reviewers") && !text.contains("thread"));
     }
 }
 
@@ -616,7 +617,7 @@ fn compact_status_handles_failures_unknowns_and_truncated_connections() {
         .page_info
         .has_next_page = true;
     let line = render::compact_row(&row, &theme, 100, Default::default());
-    for needle in ["review ×", "checks ×"] {
+    for needle in ["×", "×"] {
         assert_eq!(
             line.spans
                 .iter()
@@ -627,16 +628,11 @@ fn compact_status_handles_failures_unknowns_and_truncated_connections() {
             Some(theme.diff_del)
         );
     }
-    assert!(
-        line.spans
-            .iter()
-            .any(|s| s.content.contains("2+ reviewers"))
-    );
     row.review_requests = None;
     row.review_decision = None;
     row.commits.nodes.clear();
     let line = render::compact_row(&row, &theme, 100, Default::default());
-    for needle in ["review —", "checks —", "— reviewers"] {
+    for needle in ["—", "—"] {
         assert!(line.spans.iter().any(|s| s.content.contains(needle)));
     }
 }
@@ -703,7 +699,7 @@ fn dashboard_preview_toggle_preserves_selection_and_row_statuses() {
         .map(|c| c.symbol())
         .collect();
     assert!(!text.contains("CHANGES"));
-    assert!(text.contains("checks ✓"));
+    assert!(text.contains("! ✓"));
     assert_eq!(app.queue().selected().unwrap().key(), key);
 }
 
@@ -821,4 +817,29 @@ fn authenticated_viewer_metadata_is_kept_with_the_queue() {
     more.viewer = None;
     queue.apply(more, false);
     assert_eq!(queue.viewer.as_deref(), Some("alice"));
+}
+
+#[test]
+fn inbox_disk_cache_round_trips_rows_and_ignores_missing_or_corrupt_files() {
+    let dir = std::env::temp_dir().join(format!("tuicr-inbox-cache-test-{}", std::process::id()));
+    let file = dir.join("inbox").join("github.com.json");
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut app = Dashboard::new(options());
+    assert!(!super::cache::restore_from(&mut app, &file));
+    app.queue_mut().apply(batch(fixture()), true);
+    super::cache::persist_to(&app, &file);
+    let mut restarted = Dashboard::new(options());
+    assert!(super::cache::restore_from(&mut restarted, &file));
+    let queue = restarted.queue();
+    assert_eq!(queue.rows.len(), 3);
+    assert_eq!(queue.rows[0].title, "Preserve draft comments");
+    assert_eq!(queue.viewer.as_deref(), Some("alice"));
+    assert!(queue.loaded_at.is_some());
+    assert!(restarted.message.contains("cached"));
+    // A corrupt cache file is a silent no-op, never a panic or stale state.
+    std::fs::write(&file, b"not json").unwrap();
+    let mut fresh = Dashboard::new(options());
+    assert!(!super::cache::restore_from(&mut fresh, &file));
+    assert!(fresh.queue().rows.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }

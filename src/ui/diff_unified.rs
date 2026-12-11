@@ -143,7 +143,6 @@ pub(super) fn render_unified_diff(frame: &mut Frame, app: &mut App, area: Rect) 
         &mut lines,
         &mut line_idx,
         current_line_idx,
-        comment_width,
         (visible_start, visible_end),
     );
 

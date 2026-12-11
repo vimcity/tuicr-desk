@@ -650,6 +650,7 @@ impl App {
             current_pr_head: None,
             pr_info: None,
             pr_info_rows_cache: std::cell::RefCell::new(None),
+            issue_comments_cache: std::cell::RefCell::new(None),
             forge_backend_options: ForgeBackendOptions::default(),
             should_quit: false,
             full_redraw_pending: false,

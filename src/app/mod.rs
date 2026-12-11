@@ -1531,6 +1531,11 @@ pub struct App {
     /// changes (see `ui::pr_info_panel::pr_info_display_lines`).
     pub(crate) pr_info_rows_cache:
         std::cell::RefCell<Option<crate::ui::pr_info_panel::PrInfoRowsCache>>,
+    /// Rendered issue-comment boxes keyed on (width, comments); the annotation
+    /// counters and the renderer share them (see
+    /// `ui::pr_info_panel::issue_comment_boxes`).
+    pub(crate) issue_comments_cache:
+        std::cell::RefCell<Option<crate::ui::pr_info_panel::IssueCommentsCache>>,
     /// Settings handed to every forge backend this app creates. Configured
     /// before the first direct PR load.
     pub forge_backend_options: ForgeBackendOptions,

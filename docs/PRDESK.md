@@ -40,8 +40,10 @@ into your existing tuicr config, rather than overwriting it.
    metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
    filter. `s` cycles update age, diff size, creation age and repository sorting.
 3. Rows show repository/number, creator, green additions/red deletions, update
-   age and title. A colored branch pair sits beside short, explicit status labels:
-   `review ✓/!/×/—`, `checks ✓/!/×/—`, requested-reviewer and open-thread counts.
+   age and title. A colored branch pair sits beside two bare status glyphs —
+   review and checks, each `✓/!/×/—` — plus an `●N` marker when threads are
+   open; the labelled words (`review required`, reviewer and thread counts)
+   live in the preview and details, keeping rows scannable.
    Outcomes use green, yellow, red and muted Catppuccin theme roles; `+` marks
    incomplete counts. Only the branch uses a Nerd Font pictogram: important
    statuses no longer require guessing what an icon means.
@@ -58,7 +60,8 @@ into your existing tuicr config, rather than overwriting it.
    expands details on any terminal. The side preview omits identity already
    visible in the selected row; expanded details retain it, and long titles are
    kept in the preview when the row cannot show them fully. `j/k` and
-   `PageUp/PageDown` scroll expanded details. Created/updated/commit ages and full
+   `PageUp/PageDown` scroll expanded details; `Ctrl-D`/`Ctrl-U` scroll half a
+   page (details when open, else the queue). Created/updated/commit ages and full
    branch names remain available there when row space is tight.
    Details share the same themed formatting in the sidebar and expanded view:
    Changes, Status, Activity, Labels, Description and Revision sections; aligned
@@ -78,8 +81,12 @@ into your existing tuicr config, rather than overwriting it.
    GFM table layout, interactive HTML and image rendering are not implemented.
    Its split/unified diffs, context controls, line/range/file/summary comments,
    pending reviews, approve/request-changes and revision-scoped draft/progress
-   persistence remain the review engine. `?` shows its keys; `:submit` starts
-   its existing confirmed review flow.
+   persistence remain the review engine. Remote read-only comment bodies —
+   top-level issue comments and review summaries — render as Markdown too:
+   emphasis, headings, lists and links are styled, and raw HTML noise
+   (`<details>`, `<summary>`, comments, `<sub>`) is collapsed rather than shown
+   verbatim. `?` shows its keys; `:submit` starts its existing confirmed
+   review flow.
 5. `:q` returns to the same dashboard/filter/selection. Use `:wq` to save review
    marks before returning; the existing copy/unsaved-change prompts still apply.
    Opening A → B → A reloads each PR's own persisted drafts, not another PR's.
@@ -105,7 +112,12 @@ global dashboard's own keys.
   filter, selected PR and sort. Old rows remain visible during refresh/failure.
 - `R` refreshes the first result window, retaining the selected identity if it is
   still in that window. `n` loads the next page. Background refresh defaults to
-  120 seconds; `--refresh-seconds 0` disables it. No disk inbox cache or daemon.
+  120 seconds; `--refresh-seconds 0` disables it.
+- The last successful rows persist to a per-host disk cache
+  (`<cache dir>/tuicr/inbox/<host>.json`). The next start renders them
+  immediately and the first successful refresh replaces them; a failed refresh
+  keeps them on screen. The cache is display-only — opening a PR always
+  fetches a fresh snapshot.
 - New native searches cannot be overwritten by late results for an old query.
   Duplicate PRs from overlapping sources collapse by repository and number.
 - Before a PR action, the current head/state must still match the confirmed row.

@@ -1140,7 +1140,7 @@ impl App {
             0
         };
         for summary in &self.forge_review_summaries {
-            height += crate::forge::remote_comments::summary_display_lines(summary);
+            height += crate::ui::comment_panel::remote_summary_lines(self, summary).len();
         }
         for comment in &self.session.review_comments {
             height += Self::comment_display_lines(comment, self.diff_state.viewport_width);

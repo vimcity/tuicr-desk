@@ -12,8 +12,8 @@ def main(s: Scenario) -> None:
     tui.check("@bob", "requested user missing")
     tui.check("@platform/reviewers", "requested team missing")
     tui.keys("p").wait_gone("CHANGES")
-    for status in ("review !", "checks ✓", "2 reviewers", "1 thread"):
-        tui.check(status, f"compact row lost status with preview hidden: {status}")
+    tui.check(r"! ✓", "compact row lost status glyphs with preview hidden")
+    tui.check(r"1●", "compact row lost the open-thread marker")
     tui.check("fix/drafts", "branch missing with preview hidden")
     tui.check("main", "base branch missing with preview hidden")
     print("COMPACT ROW SNAPSHOT\n" + tui.screen(colors=True))
@@ -22,5 +22,5 @@ def main(s: Scenario) -> None:
     tui.keys("d").wait_for("Reviewers")
     tui.check("@bob", "expanded preview lost requested reviewers")
     tui.keys("Escape").resize(80, 24).wait_for("Pull requests")
-    tui.check("checks ✓", "narrow layout lost checks")
+    tui.check(r"! ✓", "narrow layout lost the status glyphs")
     tui.keys("q").wait_exit()
