@@ -1,0 +1,9 @@
+theme = "catppuccin-frappe"
+diff_view = "side-by-side"
+wrap = true
+word_diff = true
+transparent_background = false
+show_file_list = true
+show_pr_comments = true
+show_pr_checks = true
+editor = "nvim"

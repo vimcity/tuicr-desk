@@ -423,6 +423,13 @@ pub fn render_help(frame: &mut Frame, app: &mut App) {
         ]),
         Line::from(vec![
             Span::styled(
+                "  R         ",
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("Refresh PR queue, retaining filter and selected PR"),
+        ]),
+        Line::from(vec![
+            Span::styled(
                 "  a         ",
                 Style::default().add_modifier(Modifier::BOLD),
             ),
@@ -974,7 +981,14 @@ pub fn render_help(frame: &mut Frame, app: &mut App) {
                 "  :prs      ",
                 Style::default().add_modifier(Modifier::BOLD),
             ),
-            Span::raw("Open the selector on Pull Requests"),
+            Span::raw("Return to the cached PR queue"),
+        ]),
+        Line::from(vec![
+            Span::styled(
+                "  :prs!     ",
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("Open and refresh the PR queue"),
         ]),
         Line::from(vec![
             Span::styled(

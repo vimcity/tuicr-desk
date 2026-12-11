@@ -5116,3 +5116,87 @@ fn poll_pr_draft_delete_clears_receiver_on_disconnect() {
     assert!(app.pr_draft_delete_rx.is_none());
     assert!(!app.has_pending_pr_work());
 }
+
+#[test]
+fn returning_to_same_repository_preserves_queue_filter_cursor_and_scroll() {
+    let _no_spawn = crate::app::pr::SuppressPrBackgroundSpawns::new();
+    let mut app = build_app();
+    app.forge_repository = Some(sample_pr(1, "review").repository);
+    app.pr_tab = PullRequestsTab::new(app.forge_repository.clone());
+    app.pr_tab.start_initial_load();
+    app.pr_tab.apply_initial_load(Ok((
+        (1..=12).map(|n| sample_pr(n, "review")).collect(),
+        false,
+    )));
+    app.pr_tab.set_filter("alice".to_string());
+    for _ in 0..10 {
+        app.pr_tab.cursor_down();
+    }
+    app.pr_tab.ensure_cursor_visible(3);
+    let before = app.pr_tab.clone();
+    app.input_mode = InputMode::Normal;
+    app.enter_target_selector(TargetTab::PullRequests).unwrap();
+    assert_eq!(app.pr_tab.view(), before.view());
+    assert!(
+        app.pr_load_rx.is_none(),
+        "cached queue must not fetch again"
+    );
+}
+
+#[test]
+fn returning_to_queue_preserves_an_inflight_list_request() {
+    let mut app = build_app();
+    let repository = sample_pr(1, "review").repository;
+    app.forge_repository = Some(repository.clone());
+    app.pr_tab = PullRequestsTab::new(Some(repository.clone()));
+    app.pr_tab.start_initial_load();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pr_load_rx = Some(rx);
+    app.enter_target_selector(TargetTab::PullRequests).unwrap();
+    tx.send(PrLoadEvent::Initial {
+        canonical: repository,
+        result: Ok((vec![sample_pr(1, "review")], false)),
+    })
+    .unwrap();
+    app.poll_pr_load_events();
+    assert_eq!(app.pr_tab.view().rows.len(), 1);
+}
+
+#[test]
+fn changing_repository_invalidates_the_cached_queue() {
+    let _no_spawn = crate::app::pr::SuppressPrBackgroundSpawns::new();
+    let mut app = build_app();
+    app.pr_tab = PullRequestsTab::new(Some(sample_pr(1, "review").repository));
+    app.pr_tab.start_initial_load();
+    app.pr_tab
+        .apply_initial_load(Ok((vec![sample_pr(1, "review")], false)));
+    let other = ForgeRepository::github("ghe.example.com", "different", "repo");
+    app.forge_repository = Some(other.clone());
+    app.enter_target_selector(TargetTab::PullRequests).unwrap();
+    assert_eq!(app.pr_tab.repository(), Some(&other));
+    assert!(app.pr_tab.is_loading());
+    assert!(app.pr_tab.view().rows.is_empty());
+}
+
+#[test]
+fn failed_queue_refresh_keeps_the_queue_and_surfaces_the_error() {
+    let mut app = build_app();
+    let repository = sample_pr(1, "review").repository;
+    app.forge_repository = Some(repository.clone());
+    app.pr_tab = PullRequestsTab::new(Some(repository.clone()));
+    app.pr_tab.start_initial_load();
+    app.pr_tab
+        .apply_initial_load(Ok((vec![sample_pr(1, "review")], false)));
+    app.pr_tab.set_filter("alice".to_string());
+    let before = app.pr_tab.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pr_load_rx = Some(rx);
+    tx.send(PrLoadEvent::Initial {
+        canonical: repository,
+        result: Err("offline".to_string()),
+    })
+    .unwrap();
+    app.poll_pr_load_events();
+    assert_eq!(app.pr_tab.view(), before.view());
+    assert!(app.message.as_ref().unwrap().content.contains("offline"));
+}

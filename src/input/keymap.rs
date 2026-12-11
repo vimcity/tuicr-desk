@@ -335,6 +335,7 @@ pub const DEFAULT_BINDINGS: &[Binding] = &[
     B::new(K::Targets, "<*-S-Tab>", A::TargetSelectorTabPrev),
     B::new(K::Targets, "<*-/>", A::EnterSearchMode),
     B::new(K::Targets, "r", A::TogglePrReviewRequestedFilter),
+    B::new(K::Targets, "<*-R>", A::RefreshPrList),
     // Sessions-tab only; the other tabs ignore these in their dispatch.
     B::new(K::Targets, "a", A::SessionsTabToggleShowEmpty),
     // In the target selector `dd` deletes the saved review under the cursor,

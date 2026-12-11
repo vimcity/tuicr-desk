@@ -18,9 +18,10 @@ def main(s: Scenario) -> None:
     tui.wait_forge_log('"--limit", "61"')
     tui.wait_for("simulated network failure")
     # the loaded rows and the load-more row are still listed, nothing of the failed page was added
-    tui.check("Row 1 ", "loaded rows vanished after a failed load-more")
     tui.check("Row 30 ", "loaded rows vanished after a failed load-more")
     tui.check("load more pull requests", "load-more row gone, cannot retry")
     tui.check("30 loaded", "the loaded count changed after a failed load-more")
     tui.reject("Row 31 |error · ")  # else: rows of the failed page shown, or the list replaced by the error panel
+    tui.keys(*(["k"] * 30)).wait_for("Row 1 ")
+    tui.check("30 loaded", "scrolling back lost the loaded rows")
     tui.quit()

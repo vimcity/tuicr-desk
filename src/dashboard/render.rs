@@ -1,0 +1,574 @@
+use super::{
+    Dashboard, Prompt,
+    model::{Row, Scope},
+};
+use crate::{theme::Theme, ui::commit_row::format_relative_short};
+use ratatui::{
+    Frame,
+    layout::{Constraint, Direction, Layout, Rect},
+    style::{Modifier, Style, Stylize},
+    text::{Line, Span},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+};
+use unicode_width::UnicodeWidthStr;
+
+use crate::ui::metadata::{self, Tone};
+
+fn clean(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+fn multiline(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .collect()
+}
+fn fit(text: &str, width: usize) -> String {
+    let text = clean(text);
+    let mut result = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        if used + w > width {
+            break;
+        }
+        result.push(c);
+        used += w;
+    }
+    result.push_str(&" ".repeat(width.saturating_sub(used)));
+    result
+}
+fn panel(title: &str, theme: &Theme) -> Block<'static> {
+    Block::default()
+        .title(format!(" {title} "))
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme.border_unfocused))
+}
+
+pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
+    let area = frame.area();
+    frame.render_widget(
+        Block::default().style(Style::default().bg(theme.panel_bg).fg(theme.fg_primary)),
+        area,
+    );
+    let layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .split(area);
+    let mut header = vec![Span::styled(
+        " Prdesk ",
+        Style::default()
+            .fg(theme.border_focused)
+            .add_modifier(Modifier::BOLD),
+    )];
+    for (i, scope) in Scope::TABS.iter().enumerate() {
+        let style = if *scope == app.scope {
+            Style::default()
+                .fg(theme.fg_primary)
+                .bg(theme.bg_highlight)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(theme.fg_dim)
+        };
+        header.push(Span::styled(
+            format!(" {} {} ", i + 1, scope.label()),
+            style,
+        ));
+    }
+    if app.scope == Scope::Search {
+        header.push(Span::styled(
+            " Search ",
+            Style::default().fg(theme.border_focused),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(header)), layout[0]);
+    let queue = app.queue();
+    let age = queue
+        .loaded_at
+        .map(|t| format!("{}s ago", t.elapsed().as_secs()))
+        .unwrap_or_else(|| "not loaded".into());
+    let filter = if queue.filter.is_empty() {
+        String::new()
+    } else {
+        format!(" · /{}", queue.filter)
+    };
+    let busy = if app.pending.is_some() {
+        " · fetching…"
+    } else {
+        ""
+    };
+    let context = if app.scope == Scope::Search {
+        format!(" · {}", app.search)
+    } else {
+        String::new()
+    };
+    frame.render_widget(
+        Paragraph::new(clean(&format!(
+            " {}{} · {} shown / {} loaded · {} · {age}{filter}{busy}{context}",
+            app.options.host,
+            app.options
+                .org
+                .as_ref()
+                .map(|o| format!(" / {o}"))
+                .unwrap_or_default(),
+            queue.visible().len(),
+            queue.rows.len(),
+            queue.sort.label()
+        )))
+        .style(Style::default().fg(theme.fg_secondary)),
+        layout[1],
+    );
+    let body = layout[2];
+    if body.width >= 135 && !app.details {
+        let panes = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
+            .split(body);
+        list(frame, app, theme, panes[0]);
+        details(frame, app.queue().selected(), theme, panes[1], 0);
+    } else if app.details {
+        details(
+            frame,
+            app.queue().selected(),
+            theme,
+            body,
+            app.detail_scroll,
+        );
+    } else {
+        list(frame, app, theme, body);
+    }
+    let queue = app.queue();
+    let status = match &app.prompt {
+        Some(Prompt::Filter(buf)) => format!(" /{buf}▏  Enter apply · Esc cancel · Ctrl-u clear"),
+        Some(Prompt::Reply(buf)) => {
+            format!(" Reply: {buf}▏  Enter preview · Alt-Enter newline · Esc cancel")
+        }
+        Some(Prompt::Search(buf)) => format!(" GitHub search: {buf}▏  Enter search · Esc cancel"),
+        None => queue
+            .error
+            .clone()
+            .or_else(|| (!app.message.is_empty()).then(|| app.message.clone()))
+            .unwrap_or_else(|| {
+                if queue.limited {
+                    " GitHub search caps each source at 1,000 matches; narrow with S".into()
+                } else if queue.has_more() {
+                    " n loads the next page · filters/sort apply to loaded rows".into()
+                } else {
+                    " Enter opens review · quit reviewer with :q to return here".into()
+                }
+            }),
+    };
+    frame.render_widget(
+        Paragraph::new(clean(&status)).style(Style::default().fg(if queue.error.is_some() {
+            theme.diff_del
+        } else {
+            theme.fg_secondary
+        })),
+        layout[3],
+    );
+    frame.render_widget(Paragraph::new(" j/k select · Enter review · / filter · S search · R refresh · s sort · d details · ? help · q quit").style(Style::default().fg(theme.fg_dim)), layout[4]);
+    if app.threads.is_some() {
+        threads(frame, app, theme, body);
+    }
+    if let Some(confirm) = &app.thread_confirm {
+        let popup = centered(body, 95, 18);
+        frame.render_widget(Clear, popup);
+        let body = match &confirm.action {
+            super::ThreadAction::Reply(body) => body.as_str(),
+            _ => "",
+        };
+        let text = format!(
+            "{} · {}:{}\n{}\n\n{}\n\ny confirms · n/Esc cancels",
+            confirm.action.label(),
+            confirm.thread.path,
+            confirm.thread.line.unwrap_or(0),
+            confirm.row.url(&app.options.host),
+            body
+        );
+        frame.render_widget(
+            Paragraph::new(multiline(&text))
+                .block(panel("Confirm thread action", theme))
+                .wrap(Wrap { trim: false }),
+            popup,
+        );
+    }
+    if app.help {
+        frame.render_widget(Clear, body);
+        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  d       Toggle full details; available even in narrow terminals\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
+    }
+    if let Some(confirm) = &app.confirm {
+        let popup = centered(body, 85, 11);
+        frame.render_widget(Clear, popup);
+        frame.render_widget(Paragraph::new(format!("\n {}\n {}\n Head: {}\n 1 squash · 2 merge commit · 3 rebase (if enabled)\n\n Fresh state/head will be checked before sending.\n y confirms · n/Esc cancels", confirm.action.label(), confirm.row.url(&app.options.host), confirm.row.head_ref_oid)).block(panel("Confirm GitHub action", theme)).wrap(Wrap { trim: false }), popup);
+    }
+}
+
+fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
+    let block = panel("Pull requests", theme);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let row_height = if inner.height >= 8 { 4 } else { 2 };
+    let viewport = (inner.height as usize / row_height).max(1);
+    app.viewport = viewport;
+    let queue = app.queue_mut();
+    queue.clamp();
+    if queue.cursor < queue.scroll {
+        queue.scroll = queue.cursor;
+    } else if queue.cursor >= queue.scroll + viewport {
+        queue.scroll = queue.cursor + 1 - viewport;
+    }
+    let rows = queue.visible();
+    if rows.is_empty() {
+        let hint = if queue.loaded_at.is_none() && queue.error.is_none() {
+            " Loading your cross-repository inbox…"
+        } else if !queue.filter.is_empty() {
+            " No loaded PRs match /filter · Esc clears it"
+        } else {
+            " No pull requests in this scope · S searches GitHub"
+        };
+        frame.render_widget(
+            Paragraph::new(hint).style(Style::default().fg(theme.fg_dim)),
+            inner,
+        );
+        return;
+    }
+    let width = inner.width as usize;
+    let mut lines = Vec::new();
+    for (i, row) in rows.iter().enumerate().skip(queue.scroll).take(viewport) {
+        let style = Style::default()
+            .bg(if i == queue.cursor {
+                theme.bg_highlight
+            } else {
+                theme.panel_bg
+            })
+            .fg(theme.fg_primary);
+        let pointer = if i == queue.cursor { "▸" } else { " " };
+        let updated = format_relative_short(&row.updated_at);
+        let right = format!(" +{} -{} · {updated} ", row.additions, row.deletions);
+        let left_width = width.saturating_sub(right.width());
+        let left = format!(
+            "{pointer} {} · @{}{}",
+            row.key(),
+            row.author(),
+            if row.is_draft { " [draft]" } else { "" }
+        );
+        let mut metadata = vec![Span::styled(
+            fit(&left, left_width),
+            style.fg(theme.border_focused),
+        )];
+        metadata.push(Span::styled(" ", style));
+        metadata.extend(metadata::diff_stats(
+            row.additions,
+            row.deletions,
+            theme,
+            style,
+        ));
+        metadata.push(Span::styled(
+            format!(" · {updated} "),
+            style.fg(theme.fg_secondary),
+        ));
+        lines.push(Line::from(metadata).style(style));
+        lines.push(Line::from(Span::styled(
+            fit(&format!("  {}", row.title), width),
+            style.add_modifier(Modifier::BOLD),
+        )));
+        if row_height == 4 {
+            lines.push(Line::from(Span::styled(
+                fit(
+                    &format!(
+                        "  {} → {} · {} · {} · {} · {}",
+                        row.head_ref_name,
+                        row.base_ref_name,
+                        row.review(),
+                        row.checks(),
+                        row.open_threads(),
+                        row.labels()
+                    ),
+                    width,
+                ),
+                style.fg(theme.fg_secondary),
+            )));
+            lines.push(Line::from(""));
+        }
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn details(frame: &mut Frame, row: Option<&Row>, theme: &Theme, area: Rect, scroll: u16) {
+    let block = panel("Details · d expand · PgUp/Dn scroll", theme);
+    let Some(row) = row else {
+        frame.render_widget(block, area);
+        return;
+    };
+    let width = block.inner(area).width as usize;
+    frame.render_widget(
+        Paragraph::new(details_lines(row, theme, width))
+            .block(block)
+            .scroll((scroll, 0))
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+pub(super) fn details_lines(row: &Row, theme: &Theme, width: usize) -> Vec<Line<'static>> {
+    let commit = row
+        .commits
+        .nodes
+        .last()
+        .map(|n| format_relative_short(&n.commit.committed_date))
+        .unwrap_or_else(|| "—".into());
+    let state = if row.is_draft { "DRAFT" } else { &row.state };
+    let state_tone = match state {
+        "OPEN" => Tone::Success,
+        "DRAFT" => Tone::Pending,
+        "MERGED" => Tone::Accent,
+        _ => Tone::Muted,
+    };
+    let review_tone = match row.review_decision.as_deref() {
+        Some("APPROVED") => Tone::Success,
+        Some("CHANGES_REQUESTED") => Tone::Failure,
+        Some("REVIEW_REQUIRED") => Tone::Pending,
+        _ => Tone::Muted,
+    };
+    let checks_tone = match row
+        .commits
+        .nodes
+        .last()
+        .and_then(|n| n.commit.status_check_rollup.as_ref())
+        .map(|s| s.state.as_str())
+    {
+        Some("SUCCESS") => Tone::Success,
+        Some("FAILURE" | "ERROR") => Tone::Failure,
+        Some("PENDING" | "EXPECTED") => Tone::Pending,
+        _ => Tone::Muted,
+    };
+    let threads_tone = if row.review_threads.nodes.iter().any(|t| !t.is_resolved) {
+        Tone::Pending
+    } else if row.review_threads.page_info.has_next_page {
+        Tone::Muted
+    } else {
+        Tone::Success
+    };
+    let merge_tone = match row.mergeable.as_str() {
+        "MERGEABLE" => Tone::Success,
+        "CONFLICTING" => Tone::Failure,
+        _ => Tone::Muted,
+    };
+    let mut changes = vec![Span::raw(" ")];
+    changes.extend(metadata::diff_stats(
+        row.additions,
+        row.deletions,
+        theme,
+        Style::default(),
+    ));
+    changes.push(metadata::text(
+        format!(" · {} files", row.changed_files),
+        Tone::Muted,
+        theme,
+    ));
+    let mut lines = vec![
+        Line::from(
+            metadata::text(format!(" {}", row.key()), Tone::Accent, theme)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Line::from(
+            metadata::text(format!(" {}", row.title), Tone::Primary, theme)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Line::from(vec![
+            metadata::text(format!(" @{} ", row.author()), Tone::Accent, theme),
+            metadata::badge(state, state_tone, theme),
+        ]),
+        Line::default(),
+        metadata::section("CHANGES", width, theme),
+        Line::from(changes),
+        metadata::field(
+            "Branches",
+            [
+                Span::styled(
+                    clean(&row.head_ref_name),
+                    Style::default().fg(theme.branch_name),
+                ),
+                metadata::text(" → ", Tone::Muted, theme),
+                Span::styled(
+                    clean(&row.base_ref_name),
+                    Style::default().fg(theme.branch_name),
+                ),
+            ],
+            theme,
+        ),
+        Line::default(),
+        metadata::section("STATUS", width, theme),
+        Line::from(vec![
+            Span::raw(" "),
+            metadata::badge(row.review(), review_tone, theme),
+            Span::raw(" "),
+            metadata::badge(row.checks(), checks_tone, theme),
+        ]),
+        metadata::field(
+            "Threads",
+            [metadata::badge(&row.open_threads(), threads_tone, theme)],
+            theme,
+        ),
+        metadata::field(
+            "Merge",
+            [metadata::badge(
+                &row.mergeable.to_lowercase(),
+                merge_tone,
+                theme,
+            )],
+            theme,
+        ),
+        Line::default(),
+        metadata::section("ACTIVITY", width, theme),
+        metadata::field(
+            "Created",
+            [metadata::text(
+                format_relative_short(&row.created_at),
+                Tone::Primary,
+                theme,
+            )],
+            theme,
+        ),
+        metadata::field(
+            "Updated",
+            [metadata::text(
+                format_relative_short(&row.updated_at),
+                Tone::Primary,
+                theme,
+            )],
+            theme,
+        ),
+        metadata::field(
+            "Commit",
+            [metadata::text(commit, Tone::Primary, theme)],
+            theme,
+        ),
+        Line::default(),
+        metadata::section("LABELS", width, theme),
+    ];
+    let mut labels = vec![Span::raw(" ")];
+    for label in &row.labels.nodes {
+        labels.push(metadata::chip(&label.name, theme));
+        labels.push(Span::raw(" "));
+    }
+    if row.labels.page_info.has_next_page {
+        labels.push(metadata::text("+ more", Tone::Muted, theme));
+    }
+    if row.labels.nodes.is_empty() && !row.labels.page_info.has_next_page {
+        labels.push(metadata::text("No labels", Tone::Muted, theme));
+    }
+    lines.extend([
+        Line::from(labels),
+        Line::default(),
+        metadata::section("DESCRIPTION", width, theme),
+    ]);
+    if row.body.trim().is_empty() {
+        lines.push(Line::from(metadata::text(
+            " No description",
+            Tone::Muted,
+            theme,
+        )));
+    } else {
+        lines.extend(
+            row.body
+                .lines()
+                .map(|line| Line::from(metadata::text(format!(" {line}"), Tone::Primary, theme))),
+        );
+    }
+    lines.extend([
+        Line::default(),
+        metadata::section("REVISION", width, theme),
+        metadata::field(
+            "Head",
+            [metadata::text(&row.head_ref_oid, Tone::Muted, theme)],
+            theme,
+        ),
+    ]);
+    lines
+}
+fn centered(area: Rect, width: u16, height: u16) -> Rect {
+    let width = width.min(area.width);
+    let height = height.min(area.height);
+    Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    )
+}
+
+fn threads(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
+    frame.render_widget(Clear, area);
+    let view = app.threads.as_mut().unwrap();
+    let inner_width = area.width.saturating_sub(2);
+    let mut selected_row = 0;
+    let mut lines = Vec::new();
+    for (i, thread) in view.threads.iter().enumerate() {
+        if i == view.cursor {
+            selected_row = Paragraph::new(lines.clone())
+                .wrap(Wrap { trim: false })
+                .line_count(inner_width);
+        }
+
+        let marker = if i == view.cursor { "▸" } else { " " };
+        lines.push(Line::from(format!(
+            "{marker} {}:{} · {}{}",
+            clean(&thread.path),
+            thread.line.unwrap_or(0),
+            if thread.is_resolved {
+                "resolved"
+            } else {
+                "open"
+            },
+            if thread.is_outdated {
+                " · outdated"
+            } else {
+                ""
+            }
+        )));
+        if i == view.cursor {
+            for comment in &thread.comments {
+                lines.push(Line::from(format!(
+                    "  @{}",
+                    clean(comment.author.as_deref().unwrap_or("deleted"))
+                )));
+                for line in comment.body.lines() {
+                    lines.push(Line::from(format!("  {}", clean(line))));
+                }
+                lines.push(Line::from(""));
+            }
+        }
+    }
+    if lines.is_empty() {
+        lines.push(Line::from(if app.pending.is_some() {
+            "Loading threads…"
+        } else {
+            "No review threads"
+        }));
+    }
+    let block = panel(
+        &format!(
+            "{} · Threads · j/k select · r reply · x resolve/reopen · R reload · Esc back",
+            view.row.key()
+        ),
+        theme,
+    );
+    let inner = block.inner(area);
+    let mut widget = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let max_scroll = widget
+        .line_count(inner.width)
+        .saturating_sub(inner.height as usize)
+        .min(u16::MAX as usize) as u16;
+    view.scroll = view.scroll.min(max_scroll);
+    if selected_row > (view.scroll as usize + inner.height as usize).saturating_sub(2) {
+        view.scroll = (selected_row as u16).min(max_scroll);
+    }
+    widget = widget.scroll((view.scroll, 0)).block(block);
+    frame.render_widget(widget, area);
+}

@@ -16,6 +16,8 @@ Local themes live in the sibling `themes/` directory:
 
 Unknown keys are ignored with a startup warning.
 
+A Frappé review preset is available in [`examples/prdesk-config.toml`](../examples/prdesk-config.toml). Merge its settings into your config rather than replacing existing preferences. See the [local styling experiment](PRDESK.md).
+
 ## Full example
 
 ```toml
@@ -371,10 +373,12 @@ such as `toggle-select` in lists and `comment-range` in visual selection.
 | `stage`                   | Stage reviewed files                                               | `:stage`                        |
 | `open-commits`            | Open the review target selector on Local                           | `:commits`, `:targets`          |
 | `open-prs`                | Open the review target selector on Pull Requests                   | `:prs`                          |
+| `open-prs-refresh` | Open and refresh the pull request queue | `:prs!` |
 | `open-sessions`           | Open the review target selector on Sessions                        | `:sessions`, `:reviews`         |
 | `next-tab`                | Next tab                                                           |                                 |
 | `prev-tab`                | Previous tab                                                       |                                 |
 | `toggle-review-requested` | Cycle the PR scope: all, review requested, requested by name       |                                 |
+| `refresh-pr-list` | Refresh the pull request queue | |
 | `toggle-empty-sessions`   | Show or hide empty sessions                                        |                                 |
 | `delete-session`          | Delete the session under the cursor                                |                                 |
 | `submit`                  | Pick a review event to submit (PR mode)                            | `:submit`                       |

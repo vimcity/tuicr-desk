@@ -67,6 +67,9 @@ def handle(f: Fake) -> None:
             fields[k] = v
     pos = f.positional(argv[1:], API_VALUE_FLAGS)
     if pos == ["graphql"]:
+        if f.stdin:
+            payload = json.loads(f.stdin)
+            fields = {"query": payload["query"], **{k: str(v) for k, v in payload.get("variables", {}).items()}}
         return graphql(f, fields)
     return rest(f, pos[0] if pos else "")
 
@@ -122,6 +125,9 @@ def pr_view(f: Fake) -> None:
     if oids:
         f.out(json.dumps(f.load_json("pr_view.json") | oids) + "\n")
     if not mode:
+        if f.flag("--json") == "headRefOid,state":
+            moved = os.environ.get("E2E_INBOX_MOVE_HEAD_FILE")
+            f.out({"headRefOid": "4" * 40 if moved and os.path.exists(moved) else "2" * 40, "state": "OPEN"})
         f.serve("pr_view.json")
     # once: head A (2222..) until the first data call, then 4444..;
     # every: a new head after every data call (a push racing PR open)
@@ -141,6 +147,58 @@ def fixture_name(rel: str) -> str:
 
 def graphql(f: Fake, fields: dict[str, str]) -> None:
     q = fields.get("query", "")
+    if "PrdeskThreadState" in q:
+        state = f.state_json("inbox-thread-state.json", {})
+        f.out(
+            {
+                "data": {
+                    "node": {
+                        "id": fields["id"],
+                        "isResolved": state.get("resolved", False),
+                        "viewerCanResolve": True,
+                        "viewerCanUnresolve": True,
+                        "pullRequest": {"number": 1, "repository": {"nameWithOwner": "platform/api"}},
+                    }
+                }
+            }
+        )
+    if "PrdeskThreadWrite" in q:
+        state = f.state_json("inbox-thread-state.json", {})
+        if "addPullRequestReviewThreadReply" in q:
+            state["reply"] = fields["body"]
+            result = {"addPullRequestReviewThreadReply": {"comment": {"id": "REPLY1"}}}
+        else:
+            resolve = "unresolveReviewThread" not in q
+            state["resolved"] = resolve
+            result = {"resolveReviewThread" if resolve else "unresolveReviewThread": {"thread": {"id": fields["id"]}}}
+        f.save_state("inbox-thread-state.json", state)
+        f.out({"data": result})
+    if "PrdeskInbox" in q:
+        if os.environ.get("E2E_INBOX_FAIL_FILE") and os.path.exists(os.environ["E2E_INBOX_FAIL_FILE"]):
+            f.fail("simulated inbox request failure")
+        rows = f.load_json("inbox.json")
+        data = {}
+        for key, query in fields.items():
+            if not re.fullmatch(r"q\d+", key):
+                continue
+            index = key[1:]
+            if "review-requested:@me" in query:
+                selected = rows[1:2]
+            elif "commenter:@me" in query:
+                selected = rows[2:3]
+            elif "author:@me" in query:
+                selected = rows[:1]
+            else:
+                selected = rows
+            more = os.environ.get("E2E_INBOX_PAGES") == "1" and "a" + index not in fields
+            if "a" + index in fields:
+                selected = [dict(r, number=r["number"] + 10, title="Next page " + r["title"]) for r in selected]
+            data["s" + index] = {
+                "nodes": selected,
+                "issueCount": len(selected) * 2 if more else len(selected),
+                "pageInfo": {"hasNextPage": more, "endCursor": "page2" if more else None},
+            }
+        f.out({"data": data})
     if "committedDate" in q:
         repo = {
             f"pr{n}": {"commits": {"nodes": [{"commit": {"committedDate": "2026-01-02T03:04:05Z"}}]}}
@@ -156,6 +214,16 @@ def graphql(f: Fake, fields: dict[str, str]) -> None:
                 repo[f"f{m.group(1)}"] = {"text": open(p).read(), "isTruncated": False} if os.path.exists(p) else None
         f.out(json.dumps({"data": {"repository": repo}}) + "\n")
     if "reviewThreads" in q:
+        if os.path.exists(f.state_path("inbox-thread-state.json")):
+            state = f.state_json("inbox-thread-state.json", {})
+            value = f.load_json("threads.json")
+            thread = value["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"][0]
+            thread["isResolved"] = state.get("resolved", False)
+            if state.get("reply"):
+                thread["comments"]["nodes"].append(
+                    {"id": "REPLY1", "body": state["reply"], "author": {"login": "reviewer"}}
+                )
+            f.out(value)
         f.serve("threads.json", json.dumps(EMPTY_THREADS))
     if "viewer { login }" in q:
         f.serve("review_metadata.json", json.dumps(EMPTY_METADATA))
@@ -172,6 +240,12 @@ def rest(f: Fake, endpoint: str) -> None:
     method = f.flag("--method")
     if method == "POST" and re.fullmatch(r"pulls/\d+/reviews", path):
         f.serve("review_created.json", REVIEW_CREATED)
+    if method == "PUT" and re.fullmatch(r"pulls/\d+/merge", path):
+        f.out({"merged": True, "message": "merged"})
+    if method == "PUT" and re.fullmatch(r"pulls/\d+/update-branch", path):
+        f.out({"message": "Updating pull request branch"})
+    if method == "PATCH" and re.fullmatch(r"pulls/\d+", path):
+        f.out({"state": json.loads(f.stdin or "{}").get("state")})
     if method not in (None, "GET"):
         f.unexpected(f"unexpected {method} to {path}")
     base, _, query = path.partition("?")
