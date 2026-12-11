@@ -45,6 +45,15 @@ into your existing tuicr config, rather than overwriting it.
    Outcomes use green, yellow, red and muted Catppuccin theme roles; `+` marks
    incomplete counts. Only the branch uses a Nerd Font pictogram: important
    statuses no longer require guessing what an icon means.
+   Repository labels omit the owner unless names collide; the preview retains
+   full owner/repo identity, and filtering/opening still use that full identity.
+   As in the original Go app, blue means **your PR**, pink means **another
+   author's PR**—not repository ownership. The authenticated login comes from
+   the same host's GraphQL response; unknown identity is neutral. Usernames
+   have stable, case-normalized theme-relative colors across authors, reviewers
+   and comment headers. PR titles are bold; identity metadata is regular weight.
+   Pane borders sit together, with padding inside the content rather than a
+   blank gutter or empty header rows.
    Labels and full status text live in the preview. `p` hides/shows it and `d`
    expands details on any terminal. The side preview omits identity already
    visible in the selected row; expanded details retain it, and long titles are

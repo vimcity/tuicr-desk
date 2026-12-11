@@ -49,6 +49,12 @@ links/images never trigger network requests. PR chrome omits duplicated title
 and storage slug only when full PR metadata is available; non-default forge
 hosts and commit-selection context remain visible.
 
+Identity presentation lives in `ui::metadata`: case-normalized deterministic
+username colors are reused by rows, reviewers and comment headers without
+changing status/type colors. Dashboard repo labels shorten only for display;
+colliding short names stay qualified. Repo tint compares PR author to the same
+host's cached viewer login, not repository ownership or local Git identity.
+
 ## Modes and pickers (`InputMode`, `src/app/mod.rs`)
 
 - `Summary`: `Enter` jumps to the comment in the continuous diff (leaving single-file view); a reviewed file/hunk is revealed without clearing its persisted state.

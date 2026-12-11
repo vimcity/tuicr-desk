@@ -23,7 +23,7 @@ impl Tone {
             Self::Muted => theme.fg_secondary,
             Self::Accent => theme.border_focused,
             Self::Success => theme.diff_add,
-            Self::Pending => theme.message_warning_fg,
+            Self::Pending => theme.pending,
             Self::Failure => theme.diff_del,
         }
     }
@@ -69,7 +69,10 @@ pub(crate) fn badge(label: &str, tone: Tone, theme: &Theme) -> Span<'static> {
         Tone::Accent => ("●", theme.bg_highlight),
         Tone::Primary | Tone::Muted => ("·", theme.bg_highlight),
     };
-    let span = text(format!(" {marker} {label} "), tone, theme).bg(background);
+    let mut span = text(format!(" {marker} {label} "), tone, theme).bg(background);
+    if matches!(tone, Tone::Pending) {
+        span.style.fg = Some(theme.message_warning_fg);
+    }
     if matches!(tone, Tone::Failure) {
         span.add_modifier(Modifier::BOLD)
     } else {
@@ -92,4 +95,106 @@ pub(crate) fn diff_stats(
         Span::styled(" ", base),
         Span::styled(format!("-{deletions}"), base.fg(theme.diff_del)),
     ]
+}
+
+fn midpoint(a: Color, b: Color) -> Color {
+    match (a, b) {
+        (Color::Rgb(ar, ag, ab), Color::Rgb(br, bg, bb)) => Color::Rgb(
+            ((u16::from(ar) + u16::from(br)) / 2) as u8,
+            ((u16::from(ag) + u16::from(bg)) / 2) as u8,
+            ((u16::from(ab) + u16::from(bb)) / 2) as u8,
+        ),
+        _ => a,
+    }
+}
+
+pub(crate) fn username_color(username: &str, theme: &Theme) -> Color {
+    let palette = [
+        theme.cursor_color,
+        theme.mode_bg,
+        midpoint(theme.comment_note, theme.branch_name),
+        theme.file_renamed,
+        theme.diff_add,
+        theme.branch_name,
+        midpoint(theme.file_renamed, theme.mode_bg),
+    ];
+    let mut hash = 2166136261u32;
+    let normalized: String = username
+        .trim()
+        .trim_start_matches('@')
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    for byte in normalized.to_ascii_lowercase().bytes() {
+        hash = (hash ^ u32::from(byte)).wrapping_mul(16777619);
+    }
+    palette[hash as usize % palette.len()]
+}
+
+pub(crate) fn username(name: &str, theme: &Theme) -> Span<'static> {
+    let name = name.trim().trim_start_matches('@');
+    let mut span = text(format!("@{name}"), Tone::Primary, theme);
+    span.style.fg = Some(username_color(name, theme));
+    span
+}
+
+pub(crate) fn user_badge(
+    label: &str,
+    author: &str,
+    style: Style,
+    theme: &Theme,
+) -> Vec<Span<'static>> {
+    if style.fg == Some(theme.fg_dim) {
+        return vec![text(label, Tone::Muted, theme).style(style)];
+    }
+    let token = format!("@{author}");
+    let safe = |text: &str| text.chars().filter(|c| !c.is_control()).collect::<String>();
+    if let Some((before, after)) = label.split_once(&token) {
+        vec![
+            Span::styled(safe(before), style),
+            Span::styled(safe(&token), style.fg(username_color(author, theme))),
+            Span::styled(safe(after), style),
+        ]
+    } else {
+        vec![Span::styled(safe(label), style)]
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    #[test]
+    fn usernames_have_stable_normalized_theme_relative_colors() {
+        for theme in [
+            Theme::catppuccin_frappe(),
+            Theme::catppuccin_latte(),
+            Theme::dark(),
+        ] {
+            assert_eq!(
+                username_color("alice", &theme),
+                username_color(" @ALICE ", &theme)
+            );
+            assert_ne!(
+                username_color("alice", &theme),
+                username_color("bob", &theme)
+            );
+            assert_eq!(username("@alice", &theme).content, "@alice");
+            assert!(!username("bob\x1b", &theme).content.contains('\x1b'));
+        }
+    }
+    #[test]
+    fn author_badges_keep_status_styles_and_apply_color_only_to_the_username() {
+        let theme = Theme::catppuccin_frappe();
+        let style = Style::default()
+            .fg(theme.diff_add)
+            .add_modifier(Modifier::BOLD);
+        let spans = user_badge("[GitHub @alice approved]", "alice", style, &theme);
+        assert_eq!(spans[0].style, style);
+        assert_eq!(spans[2].style, style);
+        assert_eq!(spans[1].style.fg, Some(username_color("alice", &theme)));
+        assert_eq!(
+            spans.iter().map(|s| s.content.as_ref()).collect::<String>(),
+            "[GitHub @alice approved]"
+        );
+    }
 }

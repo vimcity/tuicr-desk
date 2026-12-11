@@ -45,7 +45,7 @@ pub(super) fn truncate_or_pad(s: &str, width: usize) -> String {
 /// Truncate or pad highlighted spans to a specific display width
 /// Uses unicode width to properly handle wide characters (CJK, emoji, etc.)
 /// Returns a vector of spans that fits exactly within the width
-pub(super) fn truncate_or_pad_spans(
+pub(crate) fn truncate_or_pad_spans(
     spans: &[(Style, String)],
     width: usize,
     base_style: Style,
