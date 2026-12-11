@@ -4,6 +4,28 @@ Full reference. Press `?` inside tuicr for an in-app version of this list.
 
 `<leader>` defaults to `;`. Override it with `leader = ","` in `~/.config/tuicr/config.toml`.
 
+## Prdesk dashboard (`tuicr inbox`)
+
+These keys apply only to the dashboard, not the review TUI below.
+
+| Key | Action |
+|---|---|
+| `1`–`4`, `Tab` / `Shift-Tab` | Inbox / Requested / Authored / Commented |
+| `j/k`, arrows; `PageUp/Down`; `g/G` | Select; page; first/last loaded PR |
+| `Enter` | Open review; `:q` / `:wq` in reviewer returns to this queue |
+| `/`, `Esc` | Filter loaded metadata; clear filter |
+| `S` | GitHub-native search (`repo:`, `label:`, `is:`, etc.) |
+| `R`, `n` | Refresh first window; load next page |
+| `s` | Cycle updated / smallest diff / created / repository sorting |
+| `d` | Expand details; `j/k` or PageUp/Down scroll; Esc closes |
+| `t` | Threads: j/k select, r reply, x resolve/reopen, R reload, Esc back |
+| `Alt-Enter` | Newline while composing a thread reply; Enter previews it |
+| `m` | Confirm merge; 1 squash / 2 merge commit / 3 rebase if allowed |
+| `x`, `u` | Confirm close/reopen; confirm branch update |
+| `y`, `n` / `Esc` | Confirm; cancel a pending PR/thread action |
+| `B` | Open selected PR in browser |
+| `?`, `Ctrl-l`, `q` | Help; repaint; quit (waits for pending writes) |
+
 ## Navigation
 
 | Key | Action |
@@ -301,7 +323,8 @@ In command mode,
 | `:stage` | Stage reviewed files (unstaged diffs only) |
 | `:vim` (`:set vim!`) / `:novim` (`:set novim`) / `:set vim` | Toggle / disable / enable vim modal editing in the comment box (overrides `comment_vim`) |
 | `:commits` (`:targets`) | Select commits to review |
-| `:prs` | Open the review target selector on Pull Requests |
+| `:prs` | Return to the PR queue, retaining its filter and selected row |
+| `:prs!` | Open and refresh the PR queue |
 | `:sessions` (`:reviews`) | Resume a saved review for this checkout |
 | `:submit` | Open submit picker (Comment / Approve / Request changes / Draft) |
 | `:submit comment` | Submit a Comment review |
@@ -404,11 +427,20 @@ retry); GitHub rejects an empty request-changes review, so it needs a comment th
 | `Space` | Toggle local commit selection |
 | `Enter` | Confirm local commit range, open PR, load more PRs, or resume a saved review |
 | `/` | Filter currently loaded PR rows locally |
+| `R` | Refresh PR rows, retaining the filter and selected PR |
 | `r` | In Pull Requests tab, cycle all open PRs / PRs requesting your review (the `pr_search` query on GitHub when set) / (GitHub) PRs requesting you by name |
 | `a` | In Sessions tab, show or hide saved reviews holding no progress |
 | `dd` | In Sessions tab, delete the saved review under the cursor (asks to confirm) |
 | `Esc` | Return to the diff |
 | `:q` | Quit |
+
+The PR queue stays in memory while reviewing. `:prs` returns without refetching,
+retaining its scope, filter, selected PR and scroll position. `R` (or `:prs!`)
+refreshes explicitly; it keeps the existing rows visible during the request and
+on failure. A successful refresh follows the selected PR by identity when rows
+are reordered, or clamps selection when it disappears. Changing repositories
+invalidates the queue. Opening a PR still fetches its current revision; cached
+queue rows are not used as review or submission snapshots.
 
 In a Git repo the Local tab always starts with "Unstaged changes" and "Staged changes" rows,
 even when a side is empty. An empty row is dimmed and marked "(no changes)", here and in the

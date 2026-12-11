@@ -101,6 +101,7 @@ const COMMAND_SPECS: &[CommandSpec] = &[
         CommandKind::Targets(TargetTab::Local),
     ),
     CommandSpec::new(&["prs"], CommandKind::Targets(TargetTab::PullRequests)),
+    CommandSpec::new(&["prs!"], CommandKind::RefreshPrTargets),
     CommandSpec::new(
         &["sessions", "reviews"],
         CommandKind::Targets(TargetTab::Sessions),
@@ -189,6 +190,7 @@ enum CommandKind {
     Focus,
     Stage,
     Targets(TargetTab),
+    RefreshPrTargets,
     SubmitPicker,
     Submit(SubmitEvent),
     Comments(PrCommentsVisibility),
@@ -1614,6 +1616,14 @@ fn dispatch_command(app: &mut App, kind: CommandKind) -> CommandAfterDispatch {
             app.stage_reviewed_files();
             CommandAfterDispatch::ExitCommandMode
         }
+        CommandKind::RefreshPrTargets => {
+            if let Err(error) = app.enter_target_selector(TargetTab::PullRequests) {
+                app.set_error(format!("Failed to open PR selector: {error}"));
+                return CommandAfterDispatch::ExitCommandMode;
+            }
+            app.refresh_pr_list();
+            CommandAfterDispatch::KeepMode
+        }
         CommandKind::Targets(tab) => {
             let result = app.enter_target_selector(tab);
             match (tab, result) {
@@ -2084,6 +2094,7 @@ fn handle_pr_target_action(app: &mut App, action: Action) {
         Action::TogglePrReviewRequestedFilter => {
             app.toggle_pr_review_requested_filter();
         }
+        Action::RefreshPrList => app.refresh_pr_list(),
         _ => {}
     }
 }

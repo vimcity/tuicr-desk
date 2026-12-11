@@ -16,7 +16,7 @@ use crate::ui::commit_row::{
 };
 use crate::ui::status_bar;
 use crate::ui::styles;
-use crate::ui::text_utils::truncate_or_pad;
+use crate::ui::text_utils::{truncate_or_pad, truncate_or_pad_spans};
 
 const TAB_LOCAL: &str = "Local";
 const TAB_PULL_REQUESTS: &str = "Pull Requests";
@@ -184,6 +184,10 @@ fn pr_status_hint_span(app: &App, strip_bg: ratatui::style::Color) -> (Span<'sta
             styles::error_inline_style(theme).bg(strip_bg),
         ),
         PrTabStatus::Ready => {
+            if app.pr_load_rx.is_some() {
+                let content = " refreshing… ".to_string();
+                return (Span::styled(content.clone(), base), content.width());
+            }
             let mut s = format!(
                 "{}{} loaded",
                 pr_scope_prefix(app, view.scope),
@@ -272,7 +276,9 @@ fn overflow_row<'a>(theme: &crate::theme::Theme, is_cursor: bool, label: &'a str
 fn render_pull_requests_tab(frame: &mut Frame, app: &mut App, area: Rect) {
     app.commit_list_inner_area = None;
     app.pr_list_inner_area = Some(area);
-    app.pr_list_viewport_height = area.height as usize;
+    app.pr_list_viewport_height = (area.height as usize / pr_row_height(area)).max(1);
+    app.pr_tab
+        .ensure_cursor_visible(app.pr_list_viewport_height);
 
     let view = app.pr_tab.view();
     render_pr_list(frame, app, area, &view);
@@ -379,10 +385,19 @@ fn render_sessions_tab(frame: &mut Frame, app: &mut App, area: Rect) {
     );
 }
 
-/// Pointer, range-bar placeholder, `#number` and its trailing space.
-const PR_ROW_LEAD_WIDTH: usize = 2 + 2 + 6 + 1;
-const PR_TITLE_MIN_WIDTH: usize = 20;
 const PR_AUTHOR_WIDTH: usize = 12;
+
+fn pr_row_height(area: Rect) -> usize {
+    if area.height >= 6 { 3 } else { 1 }
+}
+
+fn pr_row_line(spans: Vec<Span<'static>>, width: usize, style: Style) -> Line<'static> {
+    let spans: Vec<_> = spans
+        .into_iter()
+        .map(|span| (span.style, span.content.into_owned()))
+        .collect();
+    Line::from(truncate_or_pad_spans(&spans, width, style)).style(style)
+}
 
 /// The `  author · updated · commit 2mo [draft]` tail of each PR row. The
 /// last-commit part appears only for forges that report it (GitHub); when
@@ -476,16 +491,9 @@ fn render_pr_list(frame: &mut Frame, app: &App, area: Rect, view: &PrTabView<'_>
         .as_ref()
         .map(|s| pr_open_spinner_glyph(s.started_at.elapsed()));
 
-    // Metadata trails the title, so the title column takes the width the
-    // metadata leaves: a wide terminal shows long titles in full, and a
-    // narrow one shrinks the title rather than cutting the dates off. It
-    // stays the same width on every row so the metadata lands at the same x.
-    let metadata: Vec<String> = pr_row_metadata(view);
-    let metadata_width = metadata.iter().map(|m| m.width()).max().unwrap_or(0);
-    let title_width = (area.width as usize)
-        .saturating_sub(PR_ROW_LEAD_WIDTH + metadata_width)
-        .max(PR_TITLE_MIN_WIDTH);
-
+    let width = area.width as usize;
+    let row_height = pr_row_height(area);
+    let metadata = pr_row_metadata(view);
     let mut lines: Vec<Line> = Vec::new();
     for (i, (row, metadata)) in view.rows.iter().zip(metadata).enumerate() {
         let is_cursor = i == view.cursor;
@@ -493,43 +501,69 @@ fn render_pr_list(frame: &mut Frame, app: &App, area: Rect, view: &PrTabView<'_>
             (spinner, app.pr_open_state.as_ref()),
             (Some(_), Some(s)) if s.matches(&row.summary.repository, row.summary.number)
         );
-
-        let pointer_str = if is_loading {
+        let row_style = if is_cursor {
+            styles::selected_style(theme)
+        } else {
+            styles::panel_style(theme)
+        };
+        let pointer = if is_loading {
             format!("{} ", spinner.unwrap_or("⠋"))
         } else if is_cursor {
             format!("{CURSOR_GLYPH} ")
         } else {
             "  ".to_string()
         };
-        let pointer_style = if is_loading || is_cursor {
-            styles::selected_style(theme)
-        } else {
-            Style::default().fg(theme.fg_secondary)
-        };
-
-        // PRs are single-select. Mirror the commit-row column layout for
-        // visual consistency (leading cursor + a placeholder column where
-        // the range bar lives on commit rows).
-        let number = format!("#{:<5}", row.summary.number);
-        let title = truncate_or_pad(&row.summary.title, title_width);
-
-        lines.push(Line::from(vec![
+        let lead = vec![
+            Span::styled(pointer, styles::selection_marker_style(theme, row_style)),
             Span::styled(
-                pointer_str,
-                styles::selection_marker_style(theme, pointer_style),
+                format!("#{:<5} ", row.summary.number),
+                styles::hash_style(theme),
             ),
-            Span::styled("  ", Style::default()),
-            Span::styled(number, styles::hash_style(theme)),
-            Span::styled(" ", Style::default()),
-            Span::styled(title, Style::default().fg(theme.fg_primary)),
-            Span::styled(metadata, Style::default().fg(theme.fg_secondary)),
-        ]));
+        ];
+        if row_height == 1 {
+            let mut spans = lead;
+            spans.push(Span::styled(
+                row.summary.title.clone(),
+                Style::default().fg(theme.fg_primary),
+            ));
+            lines.push(pr_row_line(spans, width, row_style));
+            continue;
+        }
+
+        let mut spans = lead;
+        spans.push(Span::styled(
+            metadata.trim_start().to_string(),
+            Style::default().fg(theme.fg_secondary),
+        ));
+        if !row.summary.head_ref_name.is_empty() {
+            spans.push(Span::styled(
+                format!(
+                    " · {} → {}",
+                    row.summary.head_ref_name, row.summary.base_ref_name
+                ),
+                Style::default().fg(theme.branch_name),
+            ));
+        }
+        lines.push(pr_row_line(spans, width, row_style));
+        lines.push(pr_row_line(
+            vec![Span::styled(
+                format!("    {}", row.summary.title),
+                Style::default()
+                    .fg(theme.fg_primary)
+                    .add_modifier(Modifier::BOLD),
+            )],
+            width,
+            row_style,
+        ));
+        lines.push(Line::from(" ".repeat(width)));
     }
 
     if view.has_load_more {
-        let load_idx = view.rows.len();
-        let is_cursor = view.cursor == load_idx;
+        let is_cursor = view.cursor == view.rows.len();
         lines.push(overflow_row(theme, is_cursor, "load more pull requests"));
+        for _ in 1..row_height {
+            lines.push(Line::from(" ".repeat(width)));
+        }
     }
 
     if lines.is_empty() {
@@ -546,8 +580,8 @@ fn render_pr_list(frame: &mut Frame, app: &App, area: Rect, view: &PrTabView<'_>
 
     let visible: Vec<Line> = lines
         .into_iter()
-        .skip(view.scroll_offset)
-        .take(area.height as usize)
+        .skip(view.scroll_offset * row_height)
+        .take(app.pr_list_viewport_height * row_height)
         .collect();
     let paragraph = Paragraph::new(visible).style(styles::panel_style(theme));
     frame.render_widget(paragraph, area);
@@ -628,7 +662,7 @@ fn render_target_selector_footer(frame: &mut Frame, app: &App, area: Rect) {
                     PullRequestListScope::Open => "r all PRs".to_string(),
                     other => format!("r {}", app.pr_scope_label(other)),
                 };
-                format!("   j/k navigate · ↵ open · {scope_hint} · / filter · esc back")
+                format!("   j/k navigate · ↵ open · R refresh · {scope_hint} · / filter · esc back")
             }
             TargetTab::Sessions => {
                 let empty_hint = if app.sessions_tab.show_empty() {
@@ -683,7 +717,7 @@ mod selector_render_snapshot_tests {
     //! real `render` against ratatui's `TestBackend` and assert on the
     //! resulting character grid (plus a few style checks for the active
     //! tab highlight).
-    use super::pr_status_hint_span;
+    use super::{CURSOR_GLYPH, pr_status_hint_span};
     use crate::app::{App, DiffSource, InputMode};
     use crate::error::Result as TuicrResult;
     use crate::error::TuicrError;
@@ -1125,7 +1159,8 @@ mod selector_render_snapshot_tests {
         // then — the whole title shows and the authors still line up
         let first = row_containing(&buffer, "#148");
         let second = row_containing(&buffer, "#125");
-        assert!(first.contains(&long.title), "{first:?}");
+        let title = row_containing(&buffer, &long.title);
+        assert!(title.contains(&long.title), "{title:?}");
         let column = |row: &str, author: &str| row[..row.find(author).unwrap()].chars().count();
         assert_eq!(
             column(&first, "alice"),
@@ -1148,7 +1183,7 @@ mod selector_render_snapshot_tests {
     }
 
     #[test]
-    fn should_shrink_pr_title_to_keep_dates_visible_on_narrow_terminals() {
+    fn should_separate_pr_title_from_dates_on_narrow_terminals() {
         for (commit_days, tail) in [
             (None, "alice        · 2d"),
             (Some(60), "alice        · 2d · commit 2mo"),
@@ -1162,9 +1197,70 @@ mod selector_render_snapshot_tests {
             let buffer = draw_at(&mut app, 80, 24);
             // then
             let row = row_containing(&buffer, "#148");
-            assert!(row.contains("A very long"), "{row:?}");
             assert!(row.contains(tail), "{row:?}");
+            let title = row_containing(&buffer, "A very long");
+            assert!(
+                !title.contains("alice"),
+                "title and metadata must have separate rows: {title:?}"
+            );
         }
+    }
+
+    #[test]
+    fn should_fill_both_selected_pr_lines_and_leave_a_spacer() {
+        let mut app = app_with_prs(vec![
+            pr(148, "Review this change", "alice"),
+            pr(125, "Next change", "bob"),
+        ]);
+        app.theme = Theme::catppuccin_frappe();
+        let buffer = draw(&mut app);
+        let metadata_y = (0..buffer.area.height)
+            .find(|y| row_text(&buffer, *y).contains("#148"))
+            .unwrap();
+        assert!(row_text(&buffer, metadata_y + 1).contains("Review this change"));
+        assert!(
+            row_text(&buffer, metadata_y + 2)
+                .trim_matches(['│', ' '])
+                .is_empty()
+        );
+        for y in metadata_y..=metadata_y + 1 {
+            for x in 1..buffer.area.width - 1 {
+                assert_eq!(
+                    buffer[(x, y)].bg,
+                    app.theme.bg_highlight,
+                    "selected row at {x},{y}"
+                );
+            }
+        }
+        assert_ne!(buffer[(10, metadata_y + 2)].bg, app.theme.bg_highlight);
+    }
+
+    #[test]
+    fn should_keep_selected_pr_visible_after_resize() {
+        let mut app = app_with_prs(
+            (1..=12)
+                .map(|n| pr(n, &format!("Change {n}"), "alice"))
+                .collect(),
+        );
+        draw(&mut app);
+        for _ in 0..11 {
+            app.pr_tab_cursor_down();
+        }
+        let buffer = draw_at(&mut app, 80, 12);
+        assert!(row_containing(&buffer, "#12").contains(CURSOR_GLYPH));
+        assert!(row_containing(&buffer, "Change 12").contains("Change 12"));
+        assert_eq!(app.pr_list_viewport_height, 2);
+        app.pr_tab_cursor_up();
+        let buffer = draw_at(&mut app, 80, 12);
+        assert!(row_containing(&buffer, "#11").contains(CURSOR_GLYPH));
+    }
+
+    #[test]
+    fn should_show_compact_pr_titles_in_short_terminals() {
+        let mut app = app_with_prs(vec![pr(148, "Short terminal", "alice")]);
+        let buffer = draw_at(&mut app, 40, 8);
+        assert!(row_containing(&buffer, "#148").contains("Short terminal"));
+        assert_eq!(app.pr_list_viewport_height, 4);
     }
 
     #[test]

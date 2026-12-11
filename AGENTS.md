@@ -6,6 +6,7 @@ tuicr is a Rust TUI and library for code review; `src/lib.rs` is the public crat
 
 - `src/forge/`, PR mode, PR sessions or submit, or code assigning `diff_files` in PR mode: **`docs/FORGES.md`** (contracts, async/session/submit rules, gotchas F*, G*).
 - File tree filters, input modes and pickers, startup/themes/syntaxes/`tuicr update`, rendering and coloring, diff watch/reloads, session persistence, clipboard/export, TestBackend modal sizing in UI tests, release build linking: **`docs/INTERNALS.md`**.
+- Prdesk cross-repository dashboard (`src/dashboard/`): **`docs/PRDESK.md`**, plus the forge/terminal contracts above. The dashboard owns attention state; the launched reviewer owns revision-scoped drafts.
 - e2e scenarios: **`e2e/README.md`** (API, reliability rules, fakes, debugging); areas in `e2e/COVERAGE.md`.
 
 `skills/tuicr/` is the repository-managed agent skill (launches tuicr in a cmux, Rex, tmux, Zellij, or Herdr split pane).

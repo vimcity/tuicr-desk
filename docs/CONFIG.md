@@ -16,6 +16,8 @@ Local themes live in the sibling `themes/` directory:
 
 Unknown keys are ignored with a startup warning.
 
+A Frappé review preset is available in [`examples/prdesk-config.toml`](../examples/prdesk-config.toml). Merge its settings into your config rather than replacing existing preferences. See the [local styling experiment](PRDESK.md).
+
 ## Full example
 
 ```toml

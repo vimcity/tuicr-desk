@@ -4,9 +4,9 @@ name: e2e
 
 on:
   push:
-    branches: [main]
+    branches: [main, prdesk]
   pull_request:
-    branches: [main]
+    branches: [main, prdesk]
 
 permissions:
   contents: read
@@ -68,7 +68,7 @@ jobs:
           tmux -V
           hg --version | head -1
           "$E2E_JJ_DIR/jj" --version
-          git fetch --no-tags origin site:refs/remotes/origin/site || true
+          git fetch --no-tags https://github.com/agavra/tuicr.git site:refs/remotes/upstream/site
       - name: Build tuicr
         # Skip fat LTO / codegen-units=1 here; Static Linux binary in ci.yml exercises full release LTO.
         env:

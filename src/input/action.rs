@@ -136,6 +136,8 @@ pub enum Action {
     BeginTargetFilter,
     /// Toggle PR tab between all open PRs and PRs awaiting your review (`r`).
     TogglePrReviewRequestedFilter,
+    /// Refresh the PR queue while retaining its filter and selected PR (`R`).
+    RefreshPrList,
     /// Sessions tab: show or hide sessions holding no review progress.
     SessionsTabToggleShowEmpty,
     /// Sessions tab: delete the session under the cursor, after a confirm.
@@ -342,6 +344,7 @@ pub const ACTIONS: &[ActionSpec] = &[
     spec(A::TargetSelectorTabNext, "next-tab", Ignore, "Next tab"),
     spec(A::TargetSelectorTabPrev, "prev-tab", Ignore, "Previous tab"),
     spec(A::TogglePrReviewRequestedFilter, "toggle-review-requested", Ignore, "Toggle PRs awaiting your review"),
+    spec(A::RefreshPrList, "refresh-pr-list", Ignore, "Refresh the pull request queue"),
     spec(A::SessionsTabToggleShowEmpty, "toggle-empty-sessions", Ignore, "Show or hide empty sessions"),
     spec(A::SessionsTabDelete, "delete-session", Ignore, "Delete the session under the cursor"),
     // Submit flow
