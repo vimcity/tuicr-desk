@@ -10,6 +10,7 @@ const FIELDS: &str = r#"__typename ... on PullRequest {
   author { login }
   repository { nameWithOwner squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed }
   labels(first:20) { nodes { name } pageInfo { hasNextPage } }
+  reviewRequests(first:30) { nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } } pageInfo { hasNextPage } }
   reviewThreads(first:100) { nodes { isResolved } pageInfo { hasNextPage } }
   commits(last:1) { nodes { commit { committedDate statusCheckRollup { state } } } }
 }"#;

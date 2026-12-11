@@ -172,6 +172,22 @@ impl<W: Write> TerminalSession<W> {
         })
     }
 
+    /// Hands input modes to another TUI without revealing the shell during its startup.
+    pub fn suspend_for_tui(&mut self) -> anyhow::Result<TerminalSuspension<'_, W>> {
+        disable_input_modes(
+            self.terminal.backend_mut(),
+            self.features.mouse_enabled,
+            self.modify_other_keys,
+            disable_raw_mode,
+        )?;
+        self.active = false;
+        self.modify_other_keys = false;
+        set_panic_restore_target(PanicRestoreTarget::None);
+        Ok(TerminalSuspension {
+            session: Some(self),
+        })
+    }
+
     fn activate(&mut self) -> anyhow::Result<()> {
         if self.active {
             return Ok(());
@@ -247,8 +263,8 @@ impl<W: Write> Drop for TerminalSession<W> {
 
 /// Guard for a temporarily suspended TUI terminal session.
 ///
-/// Holding this value means tuicr has left raw mode and the alternate screen so
-/// another foreground process can use the terminal.
+/// Holding this value means tuicr has released input modes for another foreground
+/// process. TUI-to-TUI handoffs retain the screen while the next process loads.
 /// Dropping the guard re-enters TUI mode on a best-effort basis.
 pub struct TerminalSuspension<'a, W: Write> {
     session: Option<&'a mut TerminalSession<W>>,
@@ -397,16 +413,25 @@ fn deactivate_writer_with_raw_mode<W: Write>(
     modify_other_keys: bool,
     disable_raw: impl FnOnce() -> io::Result<()>,
 ) -> anyhow::Result<()> {
+    let raw_result = disable_input_modes(writer, mouse_enabled, modify_other_keys, disable_raw);
+    let leave_result = execute!(writer, LeaveAlternateScreen);
+    raw_result?;
+    leave_result?;
+    Ok(())
+}
+
+fn disable_input_modes<W: Write>(
+    writer: &mut W,
+    mouse_enabled: bool,
+    modify_other_keys: bool,
+    disable_raw: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     disable_keyboard_modes(writer, modify_other_keys);
     let _ = execute!(writer, DisableBracketedPaste);
     if mouse_enabled {
         let _ = execute!(writer, DisableMouseCapture);
     }
-    let raw_result = disable_raw();
-    let leave_result = execute!(writer, LeaveAlternateScreen);
-    raw_result?;
-    leave_result?;
-    Ok(())
+    disable_raw()
 }
 
 fn deactivate_writer_best_effort<W: Write>(
@@ -420,6 +445,20 @@ fn deactivate_writer_best_effort<W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tui_handoff_releases_input_without_leaving_the_loading_screen() {
+        let mut bytes = Vec::new();
+        disable_input_modes(&mut bytes, true, true, || Ok(())).unwrap();
+        let mut leave = Vec::new();
+        execute!(&mut leave, LeaveAlternateScreen).unwrap();
+        assert!(!bytes.windows(leave.len()).any(|w| w == leave));
+        assert!(
+            bytes
+                .windows(RESET_MODIFY_OTHER_KEYS.len())
+                .any(|w| w == RESET_MODIFY_OTHER_KEYS)
+        );
+    }
 
     #[test]
     fn deactivate_writer_leaves_alternate_screen_even_when_disable_raw_mode_fails() {

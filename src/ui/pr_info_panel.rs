@@ -5,9 +5,6 @@ use ratatui::{
     text::{Line, Span},
 };
 
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
-
 use crate::app::App;
 use crate::forge::traits::{
     PullRequestCheckStatus, PullRequestInfo, PullRequestIssueComment, PullRequestReviewStatus,
@@ -15,8 +12,11 @@ use crate::forge::traits::{
 use crate::model::CommentType;
 use crate::theme::Theme;
 use crate::ui::comment_panel::{self, CommentTypePresentation};
+use crate::ui::commit_row::format_relative_short;
 use crate::ui::diff_view::{HEADER_RULE, cursor_indicator, cursor_indicator_spaced};
+use crate::ui::metadata::{self, Tone};
 use crate::ui::styles;
+use crate::ui::text_utils::wrap_spans;
 
 /// Every rendered PR-info line is prefixed with a two-column cursor indicator
 /// (`cursor_indicator_spaced`), so the wrapped body has that much less room.
@@ -216,90 +216,135 @@ pub fn build_pr_info_lines(
     ));
 
     push_blank(&mut lines);
-    push_section_header(
-        &mut lines,
-        theme,
-        format!("═══ PR #{} Status ", details.number),
-    );
-
-    let mut status_parts = Vec::new();
-    if details.merged_at.is_some() {
-        status_parts.push("Merged".to_string());
+    let mut status = vec![metadata::text(" Status: ", Tone::Muted, theme)];
+    let state = if details.merged_at.is_some() {
+        "Merged"
     } else if details.closed {
-        status_parts.push("Closed".to_string());
+        "Closed"
     } else {
-        status_parts.push(details.state.clone());
-    }
+        &details.state
+    };
+    let state_tone = if details.merged_at.is_some() {
+        Tone::Accent
+    } else if details.closed {
+        Tone::Muted
+    } else {
+        Tone::Success
+    };
+    status.push(metadata::text(state, state_tone, theme));
     if details.is_draft {
-        status_parts.push("Draft".to_string());
+        status.push(metadata::text(" · Draft", Tone::Pending, theme));
     }
     if let Some(decision) = &info.review_decision {
-        status_parts.push(humanize_token(decision));
-    }
-    if let Some(state) = &info.merge_state {
-        status_parts.push(format!("merge {}", humanize_token(state)));
-    }
-    if let Some(mergeable) = &info.mergeable {
-        status_parts.push(humanize_token(mergeable));
-    }
-    push_wrapped_line(
-        &mut lines,
-        format!("Status: {}", status_parts.join(" · ")),
-        content_width,
-    );
-
-    let head_short = details.head_sha.chars().take(8).collect::<String>();
-    let mut branch_line = format!(
-        "{} → {} · {}",
-        details.head_ref_name, details.base_ref_name, head_short
-    );
-    if let Some(author) = &details.author {
-        branch_line.push_str(&format!(" · @{author}"));
-    }
-    if let Some(updated) = details.updated_at {
-        branch_line.push_str(&format!(
-            " · updated {}",
-            updated.format("%Y-%m-%d %H:%M UTC")
+        let tone = match decision.as_str() {
+            "APPROVED" => Tone::Success,
+            "CHANGES_REQUESTED" => Tone::Failure,
+            "REVIEW_REQUIRED" => Tone::Pending,
+            _ => Tone::Muted,
+        };
+        status.push(metadata::text(
+            format!(" · {}", humanize_token(decision)),
+            tone,
+            theme,
         ));
     }
-    push_wrapped_line(&mut lines, branch_line, content_width);
+    if let Some(state) = &info.merge_state {
+        let tone = match state.as_str() {
+            "CLEAN" => Tone::Success,
+            "DIRTY" => Tone::Failure,
+            "BLOCKED" | "BEHIND" | "UNSTABLE" | "DRAFT" => Tone::Pending,
+            _ => Tone::Muted,
+        };
+        status.push(metadata::text(
+            format!(" · merge {}", humanize_token(state)),
+            tone,
+            theme,
+        ));
+    }
+    if let Some(mergeable) = &info.mergeable
+        && (info.merge_state.is_none() || mergeable == "CONFLICTING")
+    {
+        status.push(metadata::text(
+            format!(" · {}", humanize_token(mergeable)),
+            if mergeable == "CONFLICTING" {
+                Tone::Failure
+            } else {
+                Tone::Muted
+            },
+            theme,
+        ));
+    }
+    push_styled_wrapped(&mut lines, status, content_width);
+    let mut branches = vec![
+        metadata::text(" ", Tone::Accent, theme),
+        Span::styled(
+            clean_display(&details.head_ref_name),
+            Style::default().fg(theme.branch_name),
+        ),
+        metadata::text(" → ", Tone::Muted, theme),
+        metadata::text(&details.base_ref_name, Tone::Accent, theme),
+        metadata::text(
+            format!(
+                " · {}",
+                details.head_sha.chars().take(8).collect::<String>()
+            ),
+            Tone::Muted,
+            theme,
+        ),
+    ];
+    if let Some(author) = &details.author {
+        branches.push(metadata::text(format!(" · @{author}"), Tone::Accent, theme));
+    }
+    if let Some(updated) = details.updated_at {
+        branches.push(metadata::text(
+            format!(" · updated {}", format_relative_short(&updated)),
+            Tone::Muted,
+            theme,
+        ));
+    }
+    push_styled_wrapped(&mut lines, branches, content_width);
 
-    if !info.requested_reviewers.is_empty() {
-        push_wrapped_line(
-            &mut lines,
-            format!("Requested: {}", format_users(&info.requested_reviewers)),
-            content_width,
-        );
+    for (label, users, tone) in [
+        (
+            " Requested:",
+            info.requested_reviewers.clone(),
+            Tone::Pending,
+        ),
+        (
+            " Approved:",
+            reviews_by_state(&info.latest_reviews, "APPROVED"),
+            Tone::Success,
+        ),
+        (
+            " Changes requested:",
+            reviews_by_state(&info.latest_reviews, "CHANGES_REQUESTED"),
+            Tone::Failure,
+        ),
+        (
+            " Commented:",
+            reviews_by_state(&info.latest_reviews, "COMMENTED"),
+            Tone::Muted,
+        ),
+    ] {
+        if !users.is_empty() {
+            push_styled_wrapped(
+                &mut lines,
+                vec![metadata::text(
+                    format!("{label} {}", format_users(&users)),
+                    tone,
+                    theme,
+                )],
+                content_width,
+            );
+        }
     }
-
-    let approved = reviews_by_state(&info.latest_reviews, "APPROVED");
-    let changes = reviews_by_state(&info.latest_reviews, "CHANGES_REQUESTED");
-    let commented = reviews_by_state(&info.latest_reviews, "COMMENTED");
-    if !approved.is_empty() {
-        push_wrapped_line(
-            &mut lines,
-            format!("Approved: {}", format_users(&approved)),
-            content_width,
-        );
-    }
-    if !changes.is_empty() {
-        push_wrapped_line(
-            &mut lines,
-            format!("Changes requested: {}", format_users(&changes)),
-            content_width,
-        );
-    }
-    if !commented.is_empty() {
-        push_wrapped_line(
-            &mut lines,
-            format!("Commented: {}", format_users(&commented)),
-            content_width,
-        );
-    }
-
     if !info.checks.is_empty() {
         push_blank(&mut lines);
-        push_wrapped_line(&mut lines, "Checks".to_string(), content_width);
+        push_styled_wrapped(
+            &mut lines,
+            vec![metadata::text(" Checks", Tone::Accent, theme)],
+            content_width,
+        );
         for check in &info.checks {
             lines.push(format_check_line(check, theme));
         }
@@ -342,11 +387,12 @@ fn section_header_line(theme: &Theme, title: String) -> Line<'static> {
     ])
 }
 
-fn push_wrapped_line(lines: &mut Vec<Line<'static>>, text: String, width: usize) {
-    let style = Style::default();
-    for chunk in wrap_text(&text, width) {
-        lines.push(Line::from(Span::styled(chunk, style)));
-    }
+fn push_styled_wrapped(lines: &mut Vec<Line<'static>>, spans: Vec<Span<'static>>, width: usize) {
+    lines.extend(wrap_spans(&spans, width.max(1)).into_iter().map(Line::from));
+}
+
+fn clean_display(value: &str) -> String {
+    value.chars().filter(|c| !c.is_control()).collect()
 }
 
 fn push_blank(lines: &mut Vec<Line<'static>>) {
@@ -358,53 +404,18 @@ fn push_blank(lines: &mut Vec<Line<'static>>) {
 fn format_check_line(check: &PullRequestCheckStatus, theme: &Theme) -> Line<'static> {
     // The summary stays one span; the outer wrap pass breaks the row.
     let summary = format!("{} {}", check_glyph(check), format_check_summary(check));
-    let mut spans = vec![Span::raw(summary)];
+    let tone = match check_glyph(check) {
+        "✓" => Tone::Success,
+        "✗" => Tone::Failure,
+        "○" => Tone::Pending,
+        _ => Tone::Muted,
+    };
+    let mut spans = vec![metadata::text(summary, tone, theme)];
     if let Some(url) = check.url.as_deref().filter(|url| !url.is_empty()) {
         spans.push(Span::raw(" "));
         spans.push(Span::styled(url.to_string(), styles::dim_style(theme)));
     }
     Line::from(spans)
-}
-
-fn wrap_text(text: &str, width: usize) -> Vec<String> {
-    if text.is_empty() {
-        return vec![String::new()];
-    }
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    let mut current_width = 0usize;
-    for word in text.split_whitespace() {
-        let word_width = word.width();
-        if current_width > 0 {
-            if current_width + 1 + word_width <= width {
-                current.push(' ');
-                current.push_str(word);
-                current_width += 1 + word_width;
-                continue;
-            }
-            lines.push(std::mem::take(&mut current));
-            current_width = 0;
-        }
-        if word_width <= width {
-            current.push_str(word);
-            current_width = word_width;
-            continue;
-        }
-        // A token wider than the panel (long branch name, URL) spans rows.
-        for grapheme in word.graphemes(true) {
-            let grapheme_width = grapheme.width();
-            if current_width > 0 && current_width + grapheme_width > width {
-                lines.push(std::mem::take(&mut current));
-                current_width = 0;
-            }
-            current.push_str(grapheme);
-            current_width += grapheme_width;
-        }
-    }
-    if !current.is_empty() || lines.is_empty() {
-        lines.push(current);
-    }
-    lines
 }
 
 fn humanize_token(token: &str) -> String {
@@ -447,6 +458,7 @@ fn check_glyph(check: &PullRequestCheckStatus) -> &'static str {
     let outcome = check
         .conclusion
         .as_deref()
+        .filter(|s| !s.is_empty())
         .or(check.status.as_deref())
         .unwrap_or("");
     match outcome {
@@ -459,11 +471,13 @@ fn check_glyph(check: &PullRequestCheckStatus) -> &'static str {
 
 fn format_check_summary(check: &PullRequestCheckStatus) -> String {
     let mut parts = vec![check.name.clone()];
-    if let Some(status) = &check.status {
-        parts.push(humanize_token(status));
-    }
-    if let Some(conclusion) = &check.conclusion {
-        parts.push(humanize_token(conclusion));
+    if let Some(outcome) = check
+        .conclusion
+        .as_ref()
+        .filter(|s| !s.is_empty())
+        .or(check.status.as_ref())
+    {
+        parts.push(humanize_token(outcome));
     }
     parts.join(" · ")
 }
@@ -536,7 +550,8 @@ mod tests {
                 .any(|line| line.contains("PR #42 Add panel"))
         );
         assert!(rendered.iter().any(|line| line.contains("Ship the panel")));
-        assert!(rendered.iter().any(|line| line.contains("PR #42 Status")));
+        assert!(!rendered.iter().any(|line| line.contains("PR #42 Status")));
+        assert!(rendered.iter().any(|line| line.contains("Status: OPEN")));
         assert!(
             rendered
                 .iter()
@@ -560,13 +575,29 @@ mod tests {
             })
             .find(|text| text.contains("build and test"))
             .expect("check row");
-        assert_eq!(check, "✓ build and test linux · COMPLETED · SUCCESS");
+        assert_eq!(check, "✓ build and test linux · SUCCESS");
+    }
+
+    fn wrapped_metadata(text: &str, width: usize) -> Vec<String> {
+        let mut lines = Vec::new();
+        push_styled_wrapped(&mut lines, vec![Span::raw(text.to_string())], width);
+        lines
+            .into_iter()
+            .map(|l| {
+                l.spans
+                    .into_iter()
+                    .map(|s| s.content.into_owned())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
+            .collect()
     }
 
     #[test]
     fn should_wrap_long_tokens_at_grapheme_boundaries() {
         assert_eq!(
-            wrap_text("日本語👩‍💻末 → main", 5),
+            wrapped_metadata("日本語👩‍💻末 → main", 5),
             vec!["日本", "語👩‍💻", "末 →", "main"]
         );
     }
@@ -574,7 +605,10 @@ mod tests {
     #[test]
     fn should_wrap_text_by_display_width() {
         // Two 3-char CJK words are 6 cells each: 13 cells cannot fit in 7.
-        assert_eq!(wrap_text("日本語 日本語", 7), vec!["日本語", "日本語"]);
+        assert_eq!(
+            wrapped_metadata("日本語 日本語", 7),
+            vec!["日本語", "日本語"]
+        );
     }
 
     #[test]
@@ -610,5 +644,60 @@ mod tests {
             info.details.body
         );
         assert_eq!(description.spans.len(), 1);
+    }
+    #[test]
+    fn pr_metadata_uses_semantic_colors_without_duplicate_headings_or_check_state() {
+        let theme = Theme::catppuccin_frappe();
+        let info = sample_info();
+        let lines = build_pr_info_lines(&info, 120, &theme);
+        let spans: Vec<_> = lines.iter().flat_map(|l| &l.spans).collect();
+        for (needle, color) in [
+            ("REVIEW REQUIRED", theme.message_warning_fg),
+            ("feature", theme.branch_name),
+            ("Requested: @bob", theme.message_warning_fg),
+            ("Approved: @carol", theme.diff_add),
+            ("✓ build", theme.diff_add),
+        ] {
+            assert_eq!(
+                spans
+                    .iter()
+                    .find(|s| s.content.contains(needle))
+                    .unwrap()
+                    .style
+                    .fg,
+                Some(color)
+            );
+        }
+        let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
+        assert!(!text.contains("PR #42 Status"));
+        assert!(!text.contains("COMPLETED · SUCCESS"));
+    }
+
+    #[test]
+    fn description_markdown_has_visible_heading_emphasis_and_link_styles() {
+        use ratatui::style::Modifier;
+        let theme = Theme::catppuccin_frappe();
+        let lines = comment_panel::markdown_body_lines(
+            &theme,
+            "# Heading\n**bold** *italic* [link](https://example.com)\n`inline`",
+            100,
+        );
+        for (needle, modifier) in [
+            ("Heading", Modifier::BOLD | Modifier::UNDERLINED),
+            ("bold", Modifier::BOLD),
+            ("italic", Modifier::ITALIC),
+            ("link", Modifier::UNDERLINED),
+        ] {
+            assert!(
+                lines
+                    .iter()
+                    .flat_map(|l| &l.spans)
+                    .find(|s| s.content.contains(needle))
+                    .unwrap()
+                    .style
+                    .add_modifier
+                    .contains(modifier)
+            );
+        }
     }
 }

@@ -74,6 +74,8 @@ pub struct Row {
     pub mergeable: String,
     pub labels: Connection<Label>,
     pub review_threads: Connection<ThreadState>,
+    #[serde(default)]
+    pub review_requests: Option<Connection<ReviewRequest>>,
     pub commits: Connection<CommitNode>,
     pub body: String,
 }
@@ -89,6 +91,31 @@ pub struct Repository {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Actor {
     pub login: String,
+}
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRequest {
+    pub requested_reviewer: Option<RequestedReviewer>,
+}
+#[derive(Debug, Clone, Deserialize)]
+pub struct RequestedReviewer {
+    pub login: Option<String>,
+    pub slug: Option<String>,
+    pub organization: Option<Actor>,
+}
+impl RequestedReviewer {
+    pub fn label(&self) -> String {
+        if let Some(login) = &self.login {
+            format!("@{login}")
+        } else if let Some(slug) = &self.slug {
+            self.organization.as_ref().map_or_else(
+                || format!("@{slug}"),
+                |org| format!("@{}/{slug}", org.login),
+            )
+        } else {
+            "unavailable reviewer".into()
+        }
+    }
 }
 #[derive(Debug, Clone, Deserialize)]
 pub struct Label {

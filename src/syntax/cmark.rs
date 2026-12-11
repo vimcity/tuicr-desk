@@ -18,7 +18,7 @@
 //! at. Only the markdown layer changes.
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use syntect::highlighting::{Highlighter, Theme};
 use syntect::parsing::Scope;
 
@@ -60,18 +60,21 @@ impl MarkdownPalette {
                 ROOT,
                 "markup.heading.markdown",
                 "entity.name.section.markdown",
-            ]),
-            bold: style_for(&[ROOT, "markup.bold.markdown"]),
-            italic: style_for(&[ROOT, "markup.italic.markdown"]),
+            ])
+            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            bold: style_for(&[ROOT, "markup.bold.markdown"]).add_modifier(Modifier::BOLD),
+            italic: style_for(&[ROOT, "markup.italic.markdown"]).add_modifier(Modifier::ITALIC),
             code: style_for(&[ROOT, "markup.raw.inline.markdown"]),
             link: style_for(&[
                 ROOT,
                 "meta.link.inline.markdown",
                 "markup.underline.link.markdown",
-            ]),
+            ])
+            .add_modifier(Modifier::UNDERLINED),
             quote: style_for(&[ROOT, "markup.quote.markdown"]),
             list: style_for(&[ROOT, "markup.list.unnumbered.markdown"]),
-            strike: style_for(&[ROOT, "markup.strikethrough.markdown"]),
+            strike: style_for(&[ROOT, "markup.strikethrough.markdown"])
+                .add_modifier(Modifier::CROSSED_OUT),
         }
     }
 }

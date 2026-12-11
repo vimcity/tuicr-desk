@@ -40,15 +40,28 @@ into your existing tuicr config, rather than overwriting it.
    metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
    filter. `s` cycles update age, diff size, creation age and repository sorting.
 3. Rows show repository/number, creator, green additions/red deletions, update
-   age, title, head → base, review/check state, open-thread indication and labels.
-   Wide terminals add details; `d` expands details on any terminal. `j/k` and
+   age and title. A colored branch pair and compact Nerd Font indicators show
+   `` review, `` checks, `` requested-reviewer count and `` open threads.
+   Green `✓`, yellow `!`, red `×` and muted `—` distinguish outcomes without
+   relying on color alone; `+` marks incomplete counts. Pictograms need a Nerd
+   Font; the outcome markers and numeric counts remain plain text. Labels and full status
+   text live in the preview instead of repeating across every row.
+   Wide terminals add details; `p` hides/shows that preview and `d` expands
+   details on any terminal. `j/k` and
    `PageUp/PageDown` scroll expanded details. Created/updated/commit ages and full
    branch names remain available there when row space is tight.
    Details share the same themed formatting in the sidebar and expanded view:
    Changes, Status, Activity, Labels, Description and Revision sections; aligned
-   fields, label chips, colored diff counts and semantic status badges. Success,
+   fields, label chips, requested users/teams, colored diff counts and semantic
+   status badges. Reviewer requests cover the first 30, with `+ more` when
+   truncated. Descriptions reuse the reviewer's Markdown highlighting. Success,
    pending and failure badges also use `✓`, `!` and `×`, not color alone.
 4. `Enter` opens the selected PR in the existing continuous tuicr review TUI.
+   The dashboard keeps its loading screen visible during PR fetching rather
+   than exposing the shell. The reviewer uses one PR heading, themed status,
+   branch/reviewer/check rows, and Markdown headings/emphasis/link styles.
+   Markdown remains source-preserving highlighting, not an HTML-style renderer;
+   syntax markers and link destinations remain visible.
    Its split/unified diffs, context controls, line/range/file/summary comments,
    pending reviews, approve/request-changes and revision-scoped draft/progress
    persistence remain the review engine. `?` shows its keys; `:submit` starts
