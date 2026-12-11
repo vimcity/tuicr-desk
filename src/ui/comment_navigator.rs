@@ -105,7 +105,8 @@ fn render_comment_row(app: &App, item: &CommentNavigatorItem) -> Line<'static> {
     let author_accent = item
         .author
         .as_deref()
-        .and_then(|author| styles::author_accent(&app.username, author));
+        .filter(|author| *author != app.username.as_str())
+        .map(|author| crate::ui::metadata::username_color(author, &app.theme));
 
     let mut spans = vec![Span::styled(marker, marker_style), Span::raw(" ")];
     if let Some(color) = author_accent {

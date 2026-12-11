@@ -177,7 +177,7 @@ def graphql(f: Fake, fields: dict[str, str]) -> None:
         if os.environ.get("E2E_INBOX_FAIL_FILE") and os.path.exists(os.environ["E2E_INBOX_FAIL_FILE"]):
             f.fail("simulated inbox request failure")
         rows = f.load_json("inbox.json")
-        data = {}
+        data = {"viewer": {"login": "alice"}}
         for key, query in fields.items():
             if not re.fullmatch(r"q\d+", key):
                 continue

@@ -289,7 +289,8 @@ pub fn build_pr_info_lines(
         ),
     ];
     if let Some(author) = &details.author {
-        branches.push(metadata::text(format!(" · @{author}"), Tone::Accent, theme));
+        branches.push(metadata::text(" · ", Tone::Muted, theme));
+        branches.push(metadata::username(author, theme));
     }
     if let Some(updated) = details.updated_at {
         branches.push(metadata::text(
@@ -323,15 +324,14 @@ pub fn build_pr_info_lines(
         ),
     ] {
         if !users.is_empty() {
-            push_styled_wrapped(
-                &mut lines,
-                vec![metadata::text(
-                    format!("{label} {}", format_users(&users)),
-                    tone,
-                    theme,
-                )],
-                content_width,
-            );
+            let mut spans = vec![metadata::text(format!("{label} "), tone, theme)];
+            for (i, user) in users.iter().enumerate() {
+                if i > 0 {
+                    spans.push(metadata::text(", ", Tone::Muted, theme));
+                }
+                spans.push(metadata::username(user, theme));
+            }
+            push_styled_wrapped(&mut lines, spans, content_width);
         }
     }
     if !info.checks.is_empty() {
@@ -426,20 +426,6 @@ fn humanize_token(token: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn format_users(users: &[String]) -> String {
-    users
-        .iter()
-        .map(|user| {
-            if user.contains('/') {
-                user.clone()
-            } else {
-                format!("@{user}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 fn reviews_by_state(reviews: &[PullRequestReviewStatus], state: &str) -> Vec<String> {
@@ -648,10 +634,12 @@ mod tests {
         let lines = build_pr_info_lines(&info, 120, &theme);
         let spans: Vec<_> = lines.iter().flat_map(|l| &l.spans).collect();
         for (needle, color) in [
-            ("REVIEW REQUIRED", theme.message_warning_fg),
+            ("REVIEW REQUIRED", theme.pending),
             ("feature", theme.branch_name),
-            ("Requested: @bob", theme.message_warning_fg),
-            ("Approved: @carol", theme.diff_add),
+            ("Requested:", theme.pending),
+            ("Approved:", theme.diff_add),
+            ("@bob", metadata::username_color("bob", &theme)),
+            ("@carol", metadata::username_color("carol", &theme)),
             ("✓ build", theme.diff_add),
         ] {
             assert_eq!(

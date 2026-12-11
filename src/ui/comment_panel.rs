@@ -430,21 +430,28 @@ pub fn format_remote_thread_lines(
                 badge_text.push_str(" outdated");
             }
             badge_text.push_str("] ");
-            result.push(Line::from(vec![
-                Span::styled("    ├── ".to_string(), border_style),
-                Span::styled(badge_text, badge_style),
+            let mut header = vec![Span::styled("    ├── ".to_string(), border_style)];
+            header.extend(super::metadata::user_badge(
+                &badge_text,
+                author,
+                badge_style,
+                theme,
+            ));
+            header.extend([
                 Span::styled(line_info.clone(), styles::dim_style(theme)),
                 Span::styled("─".repeat(20), border_style),
-            ]));
+            ]);
+            result.push(Line::from(header));
         } else {
-            result.push(Line::from(vec![
-                Span::styled("    ├── ".to_string(), border_style),
-                Span::styled(
-                    format!("↳ @{author}{} ", draft_suffix(comment)),
-                    reply_badge_style,
-                ),
-                Span::styled("─".repeat(28), border_style),
-            ]));
+            let mut header = vec![Span::styled("    ├── ".to_string(), border_style)];
+            header.extend(super::metadata::user_badge(
+                &format!("↳ @{author}{} ", draft_suffix(comment)),
+                author,
+                reply_badge_style,
+                theme,
+            ));
+            header.push(Span::styled("─".repeat(28), border_style));
+            result.push(Line::from(header));
         }
 
         for line in comment.body.split('\n') {
@@ -495,11 +502,15 @@ pub fn format_remote_review_summary_lines(
     badge_text.push_str("] ");
 
     let mut result = Vec::new();
-    result.push(Line::from(vec![
-        Span::styled("    ╭── ".to_string(), border_style),
-        Span::styled(badge_text, badge_style),
-        Span::styled("─".repeat(28), border_style),
-    ]));
+    let mut header = vec![Span::styled("    ╭── ".to_string(), border_style)];
+    header.extend(super::metadata::user_badge(
+        &badge_text,
+        author,
+        badge_style,
+        theme,
+    ));
+    header.push(Span::styled("─".repeat(28), border_style));
+    result.push(Line::from(header));
 
     for line in summary.body.split('\n') {
         result.push(Line::from(vec![
@@ -573,7 +584,7 @@ pub fn format_comment_lines(
     let type_style = styles::comment_type_style(theme, comment_type.color);
     let border_style = match author {
         Some(name) => Style::default()
-            .fg(styles::author_color_for(name))
+            .fg(super::metadata::username_color(name, theme))
             .add_modifier(ratatui::style::Modifier::BOLD),
         None => styles::comment_border_style(theme, comment_type.color),
     };
@@ -608,12 +619,22 @@ pub fn format_comment_lines(
     // top_prefix = 8 cols, then the badge (width depends on author), then
     // optional line_info, then `─` fill out to `width`.
     let top_fill = width.saturating_sub(8 + badge_width + line_info.width());
-    result.push(Line::from(vec![
-        Span::styled(top_prefix, border_style),
-        Span::styled(badge_text, type_style),
+    let mut header = vec![Span::styled(top_prefix, border_style)];
+    if let Some(author) = author {
+        header.extend(super::metadata::user_badge(
+            &badge_text,
+            author,
+            type_style,
+            theme,
+        ));
+    } else {
+        header.push(Span::styled(badge_text, type_style));
+    }
+    header.extend([
         Span::styled(line_info, styles::dim_style(theme)),
         Span::styled("─".repeat(top_fill), border_style),
-    ]));
+    ]);
+    result.push(Line::from(header));
 
     // Content lines — markdown-highlighted, pre-wrapped at content_area.
     let mut body_lines = markdown_body_lines(theme, content, content_area);

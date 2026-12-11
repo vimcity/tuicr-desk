@@ -61,7 +61,7 @@ impl<R: GhCommandRunner> Client<R> {
             bail!("No more inbox results");
         }
         let query = format!(
-            "query PrdeskInbox({}) {{ {} }}",
+            "query PrdeskInbox({}) {{ viewer {{ login }} {} }}",
             declarations.join(","),
             fields.join(" ")
         );
@@ -95,6 +95,10 @@ impl<R: GhCommandRunner> Client<R> {
             limited |= conn["issueCount"].as_u64().unwrap_or(0) > 1000;
         }
         Ok(Batch {
+            viewer: value
+                .pointer("/data/viewer/login")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             rows,
             sources: next,
             limited,

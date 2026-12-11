@@ -7,7 +7,7 @@ from e2e import Scenario, scenario
 def main(s: Scenario) -> None:
     tui = s.start("inbox", "--refresh-seconds", "0", cols=160, rows=42)
     tui.wait_for("3 shown")
-    assert not tui.screen().splitlines()[0].strip(), "dashboard top bar needs breathing room"
+    assert "Prdesk" in tui.screen().splitlines()[0], "padding belongs around text, not in empty chrome rows"
     assert "3 shown / 3 loaded" not in tui.screen(), "equal loaded/shown counts repeat the same information"
     for value in ("review !", "checks ✓", "2 reviewers", "1 thread"):
         tui.check(value, f"row status needs a readable label, not an ambiguous glyph: {value}")

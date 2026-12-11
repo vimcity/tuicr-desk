@@ -252,6 +252,7 @@ impl Source {
 
 #[derive(Debug)]
 pub struct Batch {
+    pub viewer: Option<String>,
     pub rows: Vec<Row>,
     pub sources: Vec<Source>,
     pub limited: bool,
@@ -286,6 +287,7 @@ impl Sort {
 
 #[derive(Default)]
 pub struct Queue {
+    pub viewer: Option<String>,
     pub rows: Vec<Row>,
     pub sources: Vec<Source>,
     pub filter: String,
@@ -318,6 +320,9 @@ impl Queue {
         self.clamp();
     }
     pub fn apply(&mut self, batch: Batch, replace: bool) {
+        if let Some(viewer) = batch.viewer {
+            self.viewer = Some(viewer);
+        }
         let selected = self.selected().map(Row::key);
         let mut by_key: HashMap<String, Row> = if replace {
             HashMap::new()

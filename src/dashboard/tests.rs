@@ -21,6 +21,7 @@ fn options() -> InboxOptions {
 }
 fn batch(rows: Vec<Row>) -> Batch {
     Batch {
+        viewer: Some("alice".into()),
         rows,
         sources: vec![],
         limited: false,
@@ -33,7 +34,7 @@ fn response(rows: &[Row]) -> String {
         .iter()
         .map(|r| all.iter().find(|v| v["title"] == r.title).unwrap().clone())
         .collect();
-    json!({"data": {"s0": {"nodes":nodes,"issueCount": nodes.len(),"pageInfo":{"hasNextPage":false,"endCursor":null}}}}).to_string()
+    json!({"data": {"viewer":{"login":"alice"},"s0": {"nodes":nodes,"issueCount": nodes.len(),"pageInfo":{"hasNextPage":false,"endCursor":null}}}}).to_string()
 }
 #[derive(Default)]
 struct Runner {
@@ -361,7 +362,7 @@ fn dashboard_resizes_without_panics_and_colors_diff_counts() {
                 .iter()
                 .map(|c| c.symbol())
                 .collect();
-            for fragment in ["platform/api#1", "+142", "-27", "fix/drafts", "checks ✓"] {
+            for fragment in ["api#1", "+142", "-27", "fix/drafts", "checks ✓"] {
                 assert!(text.contains(fragment), "{width}x{height}: {fragment}");
             }
             let cell = terminal
@@ -434,7 +435,7 @@ fn detail_sections_use_shared_theme_roles_and_keep_all_metadata() {
     ] {
         let theme = resolve_theme(palette);
         let row = fixture().remove(0);
-        let lines = render::details_lines(&row, &theme, 54, true);
+        let lines = render::details_lines(&row, &theme, 54, true, Some("alice"));
         let find = |needle: &str| {
             lines
                 .iter()
@@ -501,7 +502,7 @@ fn detail_badges_distinguish_failures_pending_and_unknown_without_relying_on_col
         .state = "FAILURE".into();
     row.mergeable = "CONFLICTING".into();
     row.is_draft = true;
-    let lines = render::details_lines(&row, &theme, 54, true);
+    let lines = render::details_lines(&row, &theme, 54, true, Some("alice"));
     for value in ["× changes requested", "× checks failed", "× conflicting"] {
         let span = lines
             .iter()
@@ -524,7 +525,7 @@ fn detail_badges_distinguish_failures_pending_and_unknown_without_relying_on_col
     row.review_threads.page_info.has_next_page = true;
     row.labels.nodes.clear();
     row.body.clear();
-    let lines = render::details_lines(&row, &theme, 54, true);
+    let lines = render::details_lines(&row, &theme, 54, true, Some("alice"));
     for value in [
         "· review —",
         "· checks —",
@@ -581,9 +582,9 @@ fn compact_status_rows_keep_semantic_colors_and_selection_fill() {
         for (needle, color) in [
             ("fix/drafts", theme.branch_name),
             ("main", theme.border_focused),
-            ("review !", theme.message_warning_fg),
+            ("review !", theme.pending),
             ("checks ✓", theme.diff_add),
-            ("2 reviewers", theme.message_warning_fg),
+            ("2 reviewers", theme.pending),
         ] {
             let span = line
                 .spans
@@ -650,7 +651,7 @@ fn reviewer_preview_names_users_teams_unknowns_and_more_without_controls() {
         requested_reviewer: None,
     });
     requests.page_info.has_next_page = true;
-    let text: String = render::details_lines(&row, &theme, 80, true)
+    let text: String = render::details_lines(&row, &theme, 80, true, Some("alice"))
         .iter()
         .flat_map(|l| &l.spans)
         .map(|s| s.content.as_ref())
@@ -707,7 +708,7 @@ fn dashboard_preview_toggle_preserves_selection_and_row_statuses() {
 }
 
 #[test]
-fn hierarchy_reserves_bold_for_selection_and_leaves_space_around_chrome() {
+fn hierarchy_uses_bold_titles_without_empty_chrome_rows() {
     use ratatui::style::Modifier;
     let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
     let mut app = Dashboard::new(options());
@@ -717,10 +718,16 @@ fn hierarchy_reserves_bold_for_selection_and_leaves_space_around_chrome() {
         .draw(|f| render::draw(f, &mut app, &theme))
         .unwrap();
     let buf = terminal.backend().buffer();
-    assert!(buf.content[..160].iter().all(|c| c.symbol() == " "));
+    assert!(
+        buf.content[..160]
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>()
+            .contains("Prdesk")
+    );
     for (title, bold) in [
         ("Preserve draft comments", true),
-        ("Add greeting and tweak README", false),
+        ("Add greeting and tweak README", true),
     ] {
         let row = (0..42)
             .find(|y| {
@@ -742,7 +749,7 @@ fn preview_omits_repeated_identity_but_expanded_details_keep_it() {
     let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
     let row = fixture().remove(0);
     for identity in [true, false] {
-        let lines = render::details_lines(&row, &theme, 54, identity);
+        let lines = render::details_lines(&row, &theme, 54, identity, Some("alice"));
         let shown: String = lines
             .iter()
             .flat_map(|l| &l.spans)
@@ -751,4 +758,67 @@ fn preview_omits_repeated_identity_but_expanded_details_keep_it() {
         assert_eq!(shown.contains(&row.title), identity);
         assert!(shown.contains("CHANGES") && shown.contains("Reviewers"));
     }
+}
+
+#[test]
+fn row_repo_color_distinguishes_authenticated_author_not_repository_owner() {
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let row = fixture().remove(0);
+    for (viewer, expected) in [
+        (Some("ALICE"), theme.comment_note),
+        (Some("bob"), theme.file_renamed),
+        (None, theme.fg_secondary),
+    ] {
+        for selected in [true, false] {
+            let bg = if selected {
+                theme.bg_highlight
+            } else {
+                theme.panel_bg
+            };
+            let spans = render::row_identity(
+                &row,
+                "api#1",
+                viewer,
+                80,
+                &theme,
+                ratatui::style::Style::default().bg(bg),
+                "▸",
+            );
+            let repo = spans.iter().find(|s| s.content == "api#1").unwrap();
+            assert_eq!(repo.style.fg, Some(expected));
+            assert_eq!(repo.style.bg, Some(bg));
+            let author = spans.iter().find(|s| s.content == "@alice").unwrap();
+            assert_eq!(
+                author.style.fg,
+                Some(crate::ui::metadata::username_color("alice", &theme))
+            );
+        }
+    }
+}
+
+#[test]
+fn short_repo_labels_keep_ambiguous_names_qualified_and_identity_unchanged() {
+    let row = fixture().remove(0);
+    assert_eq!(render::row_label(&row, &[&row]), "api#1");
+    let mut other = row.clone();
+    other.repository.name_with_owner = "other/api".into();
+    assert_eq!(render::row_label(&row, &[&row, &other]), "platform/api#1");
+    assert_eq!(
+        row.url("github.com"),
+        "https://github.com/platform/api/pull/1"
+    );
+    assert!(row.matches("platform/api"));
+}
+
+#[test]
+fn authenticated_viewer_metadata_is_kept_with_the_queue() {
+    let client = client(vec![response(&fixture())]);
+    let loaded = client.load(&[Source::new("is:pr".into())]).unwrap();
+    assert_eq!(loaded.viewer.as_deref(), Some("alice"));
+    let mut queue = Queue::default();
+    queue.apply(loaded, true);
+    let mut more = batch(fixture());
+    more.viewer = None;
+    queue.apply(more, false);
+    assert_eq!(queue.viewer.as_deref(), Some("alice"));
 }

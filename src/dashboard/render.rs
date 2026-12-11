@@ -59,7 +59,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     let layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(if area.height >= 16 { 3 } else { 1 }),
+            Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Min(1),
             Constraint::Length(1),
@@ -92,12 +92,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
             Style::default().fg(theme.border_focused),
         ));
     }
-    let header_area = if layout[0].height == 3 {
-        Rect::new(layout[0].x, layout[0].y + 1, layout[0].width, 1)
-    } else {
-        layout[0]
-    };
-    frame.render_widget(Paragraph::new(Line::from(header)), header_area);
+    frame.render_widget(Paragraph::new(Line::from(header)), layout[0]);
     let queue = app.queue();
     let age = queue
         .loaded_at
@@ -153,22 +148,27 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     if body.width >= 135 && app.preview && !app.details {
         let panes = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(65),
-                Constraint::Length(2),
-                Constraint::Min(0),
-            ])
+            .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
             .split(body);
         list(frame, app, theme, panes[0]);
         let identity = app
             .queue()
             .selected()
             .is_some_and(|r| clean(&r.title).width() > panes[0].width.saturating_sub(6) as usize);
-        details(frame, app.queue().selected(), theme, panes[2], 0, identity);
+        details(
+            frame,
+            app.queue().selected(),
+            app.queue().viewer.as_deref(),
+            theme,
+            panes[1],
+            0,
+            identity,
+        );
     } else if app.details {
         details(
             frame,
             app.queue().selected(),
+            app.queue().viewer.as_deref(),
             theme,
             body,
             app.detail_scroll,
@@ -311,20 +311,16 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         let updated = format_relative_short(&row.updated_at);
         let right = format!(" +{} -{} · {updated} ", row.additions, row.deletions);
         let left_width = width.saturating_sub(right.width());
-        let left = format!(
-            "{pointer} {} · @{}{}",
-            row.key(),
-            row.author(),
-            if row.is_draft { " [draft]" } else { "" }
+        let label = row_label(row, &rows);
+        let mut metadata = row_identity(
+            row,
+            &label,
+            queue.viewer.as_deref(),
+            left_width,
+            theme,
+            style,
+            pointer,
         );
-        let mut metadata = vec![Span::styled(
-            fit(&left, left_width),
-            style.fg(if i == queue.cursor {
-                theme.border_focused
-            } else {
-                theme.fg_secondary
-            }),
-        )];
         metadata.push(Span::styled(" ", style));
         metadata.extend(metadata::diff_stats(
             row.additions,
@@ -339,11 +335,7 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         lines.push(Line::from(metadata).style(style));
         lines.push(Line::from(Span::styled(
             fit(&format!("  {}", row.title), width),
-            if i == queue.cursor {
-                style.add_modifier(Modifier::BOLD)
-            } else {
-                style
-            },
+            style.add_modifier(Modifier::BOLD),
         )));
         if row_height == 4 {
             lines.push(compact_row(row, theme, width, style));
@@ -351,6 +343,63 @@ fn list(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         }
     }
     frame.render_widget(Paragraph::new(lines), inner);
+}
+
+pub(super) fn row_label(row: &Row, visible: &[&Row]) -> String {
+    let short = row
+        .repository
+        .name_with_owner
+        .rsplit('/')
+        .next()
+        .unwrap_or(&row.repository.name_with_owner);
+    if visible.iter().any(|other| {
+        other.repository.name_with_owner != row.repository.name_with_owner
+            && other.repository.name_with_owner.rsplit('/').next() == Some(short)
+    }) {
+        row.key()
+    } else {
+        format!("{short}#{}", row.number)
+    }
+}
+
+fn repo_color(row: &Row, viewer: Option<&str>, theme: &Theme) -> ratatui::style::Color {
+    match (viewer, row.author.as_ref()) {
+        (Some(viewer), Some(author)) if viewer.eq_ignore_ascii_case(&author.login) => {
+            theme.comment_note
+        }
+        (Some(_), Some(_)) => theme.file_renamed,
+        _ => theme.fg_secondary,
+    }
+}
+
+pub(super) fn row_identity(
+    row: &Row,
+    label: &str,
+    viewer: Option<&str>,
+    width: usize,
+    theme: &Theme,
+    style: Style,
+    pointer: &str,
+) -> Vec<Span<'static>> {
+    let color = repo_color(row, viewer, theme);
+    let spans = vec![
+        (style, format!("{pointer} ")),
+        (style.fg(color), label.to_string()),
+        (style.fg(theme.fg_dim), " · ".into()),
+        (
+            style.fg(metadata::username_color(row.author(), theme)),
+            format!("@{}", row.author()),
+        ),
+        (
+            style.fg(theme.message_warning_fg),
+            if row.is_draft {
+                " [draft]".into()
+            } else {
+                String::new()
+            },
+        ),
+    ];
+    crate::ui::text_utils::truncate_or_pad_spans(&spans, width, style)
 }
 
 fn review_tone(row: &Row) -> Tone {
@@ -501,7 +550,7 @@ fn reviewers(row: &Row, theme: &Theme) -> Line<'static> {
                     .requested_reviewer
                     .as_ref()
                     .map_or_else(|| "unavailable reviewer".into(), |r| r.label());
-                spans.push(metadata::chip(&name, theme));
+                spans.push(metadata::username(&name, theme).bg(theme.bg_highlight));
                 spans.push(Span::raw(" "));
             }
             if requests.page_info.has_next_page {
@@ -517,6 +566,7 @@ fn reviewers(row: &Row, theme: &Theme) -> Line<'static> {
 fn details(
     frame: &mut Frame,
     row: Option<&Row>,
+    viewer: Option<&str>,
     theme: &Theme,
     area: Rect,
     scroll: u16,
@@ -529,7 +579,7 @@ fn details(
     };
     let width = block.inner(area).width as usize;
     frame.render_widget(
-        Paragraph::new(details_lines(row, theme, width, identity))
+        Paragraph::new(details_lines(row, theme, width, identity, viewer))
             .block(block)
             .scroll((scroll, 0))
             .wrap(Wrap { trim: false }),
@@ -542,6 +592,7 @@ pub(super) fn details_lines(
     theme: &Theme,
     width: usize,
     identity: bool,
+    viewer: Option<&str>,
 ) -> Vec<Line<'static>> {
     let commit = row
         .commits
@@ -585,7 +636,8 @@ pub(super) fn details_lines(
     let mut lines = Vec::new();
     if identity {
         lines.push(Line::from(
-            metadata::text(format!(" {}", row.key()), Tone::Accent, theme)
+            metadata::text(format!(" {}", row.key()), Tone::Primary, theme)
+                .fg(repo_color(row, viewer, theme))
                 .add_modifier(Modifier::BOLD),
         ));
         lines.push(Line::from(
@@ -593,13 +645,18 @@ pub(super) fn details_lines(
                 .add_modifier(Modifier::BOLD),
         ));
     }
+    if !identity {
+        lines.push(Line::from(metadata::text(
+            format!(" {}", row.key()),
+            Tone::Muted,
+            theme,
+        )));
+    }
     let mut state_line = Vec::new();
     if identity {
-        state_line.push(metadata::text(
-            format!(" @{} ", row.author()),
-            Tone::Accent,
-            theme,
-        ));
+        state_line.push(Span::raw(" "));
+        state_line.push(metadata::username(row.author(), theme));
+        state_line.push(Span::raw(" "));
     }
     state_line.push(metadata::badge(state, state_tone, theme));
     lines.push(Line::from(state_line));
@@ -756,10 +813,10 @@ fn threads(frame: &mut Frame, app: &mut Dashboard, theme: &Theme, area: Rect) {
         )));
         if i == view.cursor {
             for comment in &thread.comments {
-                lines.push(Line::from(format!(
-                    "  @{}",
-                    clean(comment.author.as_deref().unwrap_or("deleted"))
-                )));
+                lines.push(Line::from(vec![
+                    Span::raw("  "),
+                    metadata::username(comment.author.as_deref().unwrap_or("deleted"), theme),
+                ]));
                 for line in comment.body.lines() {
                     lines.push(Line::from(format!("  {}", clean(line))));
                 }
