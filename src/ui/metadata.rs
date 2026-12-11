@@ -69,9 +69,12 @@ pub(crate) fn badge(label: &str, tone: Tone, theme: &Theme) -> Span<'static> {
         Tone::Accent => ("●", theme.bg_highlight),
         Tone::Primary | Tone::Muted => ("·", theme.bg_highlight),
     };
-    text(format!(" {marker} {label} "), tone, theme)
-        .bg(background)
-        .add_modifier(Modifier::BOLD)
+    let span = text(format!(" {marker} {label} "), tone, theme).bg(background);
+    if matches!(tone, Tone::Failure) {
+        span.add_modifier(Modifier::BOLD)
+    } else {
+        span
+    }
 }
 
 pub(crate) fn chip(label: &str, theme: &Theme) -> Span<'static> {

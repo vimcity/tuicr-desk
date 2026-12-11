@@ -1,0 +1,25 @@
+{
+  "number": 1,
+  "title": "Add greeting and tweak README",
+  "url": "https://github.com/octo/demo/pull/1",
+  "state": "OPEN",
+  "isDraft": false,
+  "author": {
+    "login": "alice"
+  },
+  "headRefName": "feature/greet",
+  "baseRefName": "main",
+  "headRefOid": "2222222222222222222222222222222222222222",
+  "baseRefOid": "1111111111111111111111111111111111111111",
+  "body": "# Summary\n\n> Quoted **important** message\n\n- First item\n- Second `code` item\n\n```rust\nfn main() {}\n```\n\n[Documentation](https://example.com)\n\n- [x] Tested\n",
+  "updatedAt": "2026-01-02T03:04:05Z",
+  "closed": false,
+  "mergedAt": null,
+  "reviewDecision": "",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewRequests": [],
+  "latestReviews": [],
+  "statusCheckRollup": [],
+  "comments": []
+}

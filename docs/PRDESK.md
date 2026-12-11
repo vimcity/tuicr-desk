@@ -40,14 +40,15 @@ into your existing tuicr config, rather than overwriting it.
    metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
    filter. `s` cycles update age, diff size, creation age and repository sorting.
 3. Rows show repository/number, creator, green additions/red deletions, update
-   age and title. A colored branch pair and compact Nerd Font indicators show
-   `` review, `` checks, `` requested-reviewer count and `` open threads.
-   Green `✓`, yellow `!`, red `×` and muted `—` distinguish outcomes without
-   relying on color alone; `+` marks incomplete counts. Pictograms need a Nerd
-   Font; the outcome markers and numeric counts remain plain text. Labels and full status
-   text live in the preview instead of repeating across every row.
-   Wide terminals add details; `p` hides/shows that preview and `d` expands
-   details on any terminal. `j/k` and
+   age and title. A colored branch pair sits beside short, explicit status labels:
+   `review ✓/!/×/—`, `checks ✓/!/×/—`, requested-reviewer and open-thread counts.
+   Outcomes use green, yellow, red and muted Catppuccin theme roles; `+` marks
+   incomplete counts. Only the branch uses a Nerd Font pictogram: important
+   statuses no longer require guessing what an icon means.
+   Labels and full status text live in the preview. `p` hides/shows it and `d`
+   expands details on any terminal. The side preview omits identity already
+   visible in the selected row; expanded details retain it, and long titles are
+   kept in the preview when the row cannot show them fully. `j/k` and
    `PageUp/PageDown` scroll expanded details. Created/updated/commit ages and full
    branch names remain available there when row space is tight.
    Details share the same themed formatting in the sidebar and expanded view:
@@ -60,8 +61,12 @@ into your existing tuicr config, rather than overwriting it.
    The dashboard keeps its loading screen visible during PR fetching rather
    than exposing the shell. The reviewer uses one PR heading, themed status,
    branch/reviewer/check rows, and Markdown headings/emphasis/link styles.
-   Markdown remains source-preserving highlighting, not an HTML-style renderer;
-   syntax markers and link destinations remain visible.
+   Read-only descriptions render headings, emphasis, quotes, ordered/bulleted
+   lists, task lists, inline code, fenced code blocks and links without source
+   markers. Quotes have rails; code blocks have padding, a language label and
+   syntax colors. Link destinations remain visible, and images display their
+   alt text and URL without fetching them. Raw source stays in comment editors.
+   GFM table layout, interactive HTML and image rendering are not implemented.
    Its split/unified diffs, context controls, line/range/file/summary comments,
    pending reviews, approve/request-changes and revision-scoped draft/progress
    persistence remain the review engine. `?` shows its keys; `:submit` starts

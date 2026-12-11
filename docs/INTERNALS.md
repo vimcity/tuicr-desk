@@ -39,6 +39,16 @@ channel; it never blocks rendering. Writes pin their target at confirmation and
 block normal dashboard quit until an outcome is known. Render remote strings
 without terminal controls, including confirmation text. Tests use fake CLIs only.
 
+Read-only PR descriptions and dashboard previews use `ui::markdown_preview`:
+CommonMark events become themed, pre-wrapped display rows with rendered block
+structure. The raw body is unchanged. Comment editors and draft boxes retain
+the source-preserving highlighter. Keep description height, cached rows and
+cursor annotations on the same `build_pr_info_lines` path; never independently
+count raw Markdown source lines. Code blocks reuse the existing highlighter;
+links/images never trigger network requests. PR chrome omits duplicated title
+and storage slug only when full PR metadata is available; non-default forge
+hosts and commit-selection context remain visible.
+
 ## Modes and pickers (`InputMode`, `src/app/mod.rs`)
 
 - `Summary`: `Enter` jumps to the comment in the continuous diff (leaving single-file view); a reviewed file/hunk is revealed without clearing its persisted state.
