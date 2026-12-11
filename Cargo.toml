@@ -4,6 +4,7 @@ version = "0.30.0"
 edition = "2024"
 description = "A code review TUI with vim keybindings: review any diff like a GitHub pull request, right from your terminal."
 license = "MIT"
+publish = false
 repository = "https://github.com/agavra/tuicr"
 homepage = "https://github.com/agavra/tuicr"
 readme = "README.md"

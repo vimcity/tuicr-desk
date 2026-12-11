@@ -221,6 +221,47 @@ impl PullRequestsTab {
         }
     }
 
+    pub fn start_refresh(&mut self) -> Option<(ForgeRepository, PullRequestListScope)> {
+        if self.is_loading() {
+            return None;
+        }
+        let repository = self.repository()?.clone();
+        let scope = self.scope();
+        if !self.is_loaded() {
+            *self = Self::Loading {
+                repository: repository.clone(),
+                scope,
+            };
+        }
+        Some((repository, scope))
+    }
+
+    pub fn apply_refresh(&mut self, result: Result<(Vec<PullRequestSummary>, bool), String>) {
+        let Ok((new_rows, more)) = result else {
+            return;
+        };
+        let selected = self
+            .cursor_pr()
+            .map(|pr| (pr.repository.clone(), pr.number));
+        if let Self::Loaded { rows, has_more, .. } = self {
+            *rows = new_rows;
+            *has_more = more;
+        } else {
+            return;
+        }
+        let selected_index = selected.and_then(|(repository, number)| {
+            self.view().rows.iter().position(|row| {
+                row.summary.repository == repository && row.summary.number == number
+            })
+        });
+        if let Self::Loaded { cursor, .. } = self
+            && let Some(index) = selected_index
+        {
+            *cursor = index;
+        }
+        self.clamp_cursor();
+    }
+
     /// Apply the result of a load-more fetch. Appends rows.
     pub fn apply_load_more(&mut self, result: Result<(Vec<PullRequestSummary>, bool), String>) {
         if let PullRequestsTab::Loaded {
@@ -790,5 +831,90 @@ mod tests {
             request.unwrap(),
             (repo(), PullRequestListScope::PersonallyRequested, 1)
         );
+    }
+    fn loaded_queue() -> PullRequestsTab {
+        let mut tab = PullRequestsTab::new(Some(repo()));
+        tab.toggle_scope_and_start_reload();
+        tab.apply_initial_load(Ok((
+            (1..=12)
+                .map(|n| pr(n, "review", "alice", "feat", "main"))
+                .collect(),
+            true,
+        )));
+        tab.set_filter("alice".to_string());
+        for _ in 0..10 {
+            tab.cursor_down();
+        }
+        tab.ensure_cursor_visible(3);
+        tab
+    }
+
+    #[test]
+    fn refresh_keeps_filter_and_tracks_selected_pr_when_rows_are_reordered() {
+        let mut tab = loaded_queue();
+        let before = tab.clone();
+        assert_eq!(
+            tab.start_refresh(),
+            Some((repo(), PullRequestListScope::ReviewRequested))
+        );
+        assert_eq!(
+            tab.view(),
+            before.view(),
+            "refresh must leave the old queue usable"
+        );
+        tab.apply_refresh(Ok((
+            (1..=12)
+                .rev()
+                .map(|n| pr(n, "updated review", "alice", "feat", "main"))
+                .collect(),
+            false,
+        )));
+        assert_eq!(tab.cursor_pr().unwrap().number, 11);
+        assert_eq!(tab.view().filter, "alice");
+        assert_eq!(tab.scope(), PullRequestListScope::ReviewRequested);
+        assert!(!tab.view().has_load_more);
+    }
+
+    #[test]
+    fn failed_refresh_keeps_rows_filter_cursor_and_scroll() {
+        let mut tab = loaded_queue();
+        let before = tab.clone();
+        tab.start_refresh();
+        tab.apply_refresh(Err("offline".to_string()));
+        assert_eq!(tab.view(), before.view());
+    }
+
+    #[test]
+    fn refresh_clamps_selection_when_a_pr_disappears_or_filter_matches_nothing() {
+        let mut tab = loaded_queue();
+        tab.apply_refresh(Ok((
+            vec![pr(1, "remaining", "alice", "feat", "main")],
+            false,
+        )));
+        tab.ensure_cursor_visible(3);
+        assert_eq!(tab.cursor_pr().unwrap().number, 1);
+        assert_eq!(tab.view().cursor, 0);
+        assert_eq!(tab.view().scroll_offset, 0);
+        tab.apply_refresh(Ok((
+            vec![pr(2, "different author", "bob", "other", "main")],
+            false,
+        )));
+        assert!(tab.view().rows.is_empty());
+        assert!(tab.cursor_pr().is_none());
+        assert_eq!(tab.view().cursor, 0);
+    }
+
+    #[test]
+    fn explicit_refresh_retries_a_failed_initial_load_but_not_an_inflight_load() {
+        let mut tab = PullRequestsTab::new(Some(repo()));
+        tab.start_initial_load();
+        assert!(tab.start_refresh().is_none());
+        tab.apply_initial_load(Err("offline".to_string()));
+        assert_eq!(
+            tab.start_refresh(),
+            Some((repo(), PullRequestListScope::Open))
+        );
+        assert!(tab.is_loading());
+        assert!(PullRequestsTab::new(None).start_refresh().is_none());
     }
 }

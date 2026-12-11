@@ -1032,9 +1032,16 @@ impl App {
                     self.forge_repository = Some(canonical);
                     self.canonical_resolved = true;
                     let error = result.as_ref().err().cloned();
-                    self.pr_tab.apply_initial_load(result);
+                    let refreshing = self.pr_tab.is_loaded();
+                    if refreshing {
+                        self.pr_tab.apply_refresh(result);
+                    } else {
+                        self.pr_tab.apply_initial_load(result);
+                    }
                     if let Some(error) = error {
                         self.set_error(error);
+                    } else if refreshing {
+                        self.set_message("PR list refreshed");
                     }
                 }
                 PrLoadEvent::LoadMore(result) => {
@@ -1047,6 +1054,23 @@ impl App {
             }
         }
         self.pr_tab.clamp_cursor();
+    }
+
+    pub fn refresh_pr_list(&mut self) {
+        if self.pr_load_rx.is_some() {
+            return;
+        }
+        let skip_resolution = self.canonical_resolved || self.pr_tab.is_loaded();
+        let Some((repository, scope)) = self.pr_tab.start_refresh() else {
+            return;
+        };
+        self.spawn_pr_initial_load(
+            repository,
+            self.repo_url_override.clone(),
+            skip_resolution,
+            scope,
+        );
+        self.set_message("Refreshing PR list…");
     }
 
     pub fn pr_tab_cursor_up(&mut self) {
@@ -1082,6 +1106,9 @@ impl App {
             return true;
         }
         if self.pr_tab.cursor_on_load_more() {
+            if self.pr_load_rx.is_some() {
+                return true;
+            }
             if let Some((repo, scope, already)) = self.pr_tab.start_load_more() {
                 self.spawn_pr_load_more(repo, scope, already);
             }

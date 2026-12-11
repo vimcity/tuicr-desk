@@ -369,6 +369,7 @@ fn map_commit_select_mode_with_q_quits(key: KeyEvent, q_quits: bool) -> Action {
         (KeyCode::BackTab, _) => Action::TargetSelectorTabPrev,
         (KeyCode::Char('/'), _) => Action::BeginTargetFilter,
         (KeyCode::Char('r'), KeyModifiers::NONE) => Action::TogglePrReviewRequestedFilter,
+        (KeyCode::Char('R'), KeyModifiers::NONE | KeyModifiers::SHIFT) => Action::RefreshPrList,
         // Sessions-tab only; the other tabs ignore these in their dispatch.
         (KeyCode::Char('a'), KeyModifiers::NONE) => Action::SessionsTabToggleShowEmpty,
         (KeyCode::Char('d'), KeyModifiers::NONE) => Action::PendingDCommand,
@@ -1071,6 +1072,16 @@ mod tests {
         let action = map_commit_select_mode(key(KeyCode::Char('r')));
         // then
         assert_eq!(action, Action::TogglePrReviewRequestedFilter);
+    }
+
+    #[test]
+    fn should_map_shift_r_to_queue_refresh_in_commit_select_mode() {
+        for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+            assert_eq!(
+                map_commit_select_mode(KeyEvent::new(KeyCode::Char('R'), modifiers)),
+                Action::RefreshPrList
+            );
+        }
     }
 
     #[test]

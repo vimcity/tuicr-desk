@@ -1,0 +1,131 @@
+# Prdesk: dashboard + tuicr reviewer
+
+Prdesk is the cross-repository dashboard in
+[vimcity/tuicr-desk](https://github.com/vimcity/tuicr-desk), a fork of
+[agavra/tuicr](https://github.com/agavra/tuicr). It reuses tuicr's complete
+reviewer rather than maintaining another diff/review engine.
+
+## Run it
+
+```sh
+cd tuicr-desk
+cargo build --release --locked
+./scripts/prdesk
+# Same entry point without the wrapper:
+./target/release/tuicr inbox
+# Enterprise / organization / native GitHub search:
+./scripts/prdesk --host github.company.com --org my-team
+./scripts/prdesk --query 'repo:my-team/service label:bug is:open'
+```
+
+With Task installed, use `task build`, `task run -- --host HOST --org ORG` and
+`task check` from this repository. `run` builds before launching; the executable
+is `target/release/tuicr`. These commands do not install anything globally.
+
+Run the launcher from any directory; no checkout is required. Authentication stays with `gh`.
+Host precedence is `--host`, `GH_HOST`, then `github.com`. Dashboard rows always
+open a canonical URL on that host; no checkout or branch is changed.
+
+The dashboard defaults to opaque Catppuccin Frappé unless theme/appearance config
+or CLI options choose otherwise. All bundled/custom themes still work. Theme and
+appearance CLI choices are forwarded to the reviewer. For persistent review
+preferences, merge [examples/prdesk-config.toml](../examples/prdesk-config.toml)
+into your existing tuicr config, rather than overwriting it.
+
+## Everyday flow
+
+1. Leave Prdesk open as the attention queue. The inbox combines authored,
+   review-requested (including team requests), and commented-on open PRs.
+2. Use `1`–`4` / `Tab` for Inbox, Requested, Authored, Commented. `/` filters loaded
+   metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
+   filter. `s` cycles update age, diff size, creation age and repository sorting.
+3. Rows show repository/number, creator, green additions/red deletions, update
+   age, title, head → base, review/check state, open-thread indication and labels.
+   Wide terminals add details; `d` expands details on any terminal. `j/k` and
+   `PageUp/PageDown` scroll expanded details. Created/updated/commit ages and full
+   branch names remain available there when row space is tight.
+   Details share the same themed formatting in the sidebar and expanded view:
+   Changes, Status, Activity, Labels, Description and Revision sections; aligned
+   fields, label chips, colored diff counts and semantic status badges. Success,
+   pending and failure badges also use `✓`, `!` and `×`, not color alone.
+4. `Enter` opens the selected PR in the existing continuous tuicr review TUI.
+   Its split/unified diffs, context controls, line/range/file/summary comments,
+   pending reviews, approve/request-changes and revision-scoped draft/progress
+   persistence remain the review engine. `?` shows its keys; `:submit` starts
+   its existing confirmed review flow.
+5. `:q` returns to the same dashboard/filter/selection. Use `:wq` to save review
+   marks before returning; the existing copy/unsaved-change prompts still apply.
+   Opening A → B → A reloads each PR's own persisted drafts, not another PR's.
+   `:prs` inside the reviewer is still tuicr's repository picker, **not** this
+   global dashboard. Quit the reviewer to return to the global queue.
+6. `t` reads the selected PR's threads without leaving the dashboard. `j/k`
+   select, `PageUp/PageDown` scroll; `r` composes a reply (paste supports multiline,
+   `Alt-Enter` inserts a newline), `x` resolves/reopens, `R` reloads, `Esc` returns.
+   Reply text is previewed and requires `y` to send. Cancelled replies are not
+   persisted as drafts. `B` opens the PR in a browser, including from threads.
+7. `m` opens merge confirmation; choose `1` squash, `2` merge commit, or `3`
+   rebase when enabled by that repository. `x` confirms close/reopen; `u`
+   confirms updating the head branch from base. Only explicit `y` sends writes.
+
+## Refresh and safety
+
+- Requests run off the UI thread. Each scope keeps its own in-memory rows,
+  filter, selected PR and sort. Old rows remain visible during refresh/failure.
+- `R` refreshes the first result window, retaining the selected identity if it is
+  still in that window. `n` loads the next page. Background refresh defaults to
+  120 seconds; `--refresh-seconds 0` disables it. No disk inbox cache or daemon.
+- New native searches cannot be overwritten by late results for an old query.
+  Duplicate PRs from overlapping sources collapse by repository and number.
+- Before a PR action, the current head/state must still match the confirmed row.
+  Merge and branch update also carry server-side expected-head guards. Closing
+  has a fresh preflight check but GitHub provides no atomic head guard for it.
+  GitHub enforces permissions and branch protection; there is no admin/force or
+  auto-merge fallback. Team-specific/Prow workflows remain external.
+- Thread writes recheck the thread's PR identity and resolution permissions/state.
+  No write is retried automatically. On an uncertain result, inspect/refresh
+  before manually trying again. The dashboard waits for an in-flight write
+  before allowing normal quit.
+- Search metadata never substitutes for the reviewer's fresh revision validation.
+  PR drafts retain upstream's host/repo/number/head identity and storage. Data from other review tools is neither imported nor deleted.
+
+## Explicit limits
+
+- The dashboard is GitHub/GHE-only; the original reviewer still supports its
+  other forges. GitHub search caps each source at 1,000 results; the UI warns
+  when broader queries need narrowing. Filtering and sorting cover loaded rows.
+- Rows include up to 20 labels and indicate more. Open-thread counts cover the
+  first 100 threads and use a `+` suffix for an incomplete count. The threads
+  view paginates threads; a discussion exceeding 100 comments is refused with
+  browser guidance, rather than silently presenting a complete conversation.
+- This is an on-demand terminal queue, not a background notification service.
+  No recently-merged default bucket, custom legacy title rules, Prow commands,
+  automatic checkout, or legacy preference/draft importer is added.
+- Real enterprise permissions and team merge policy still require human
+  acceptance. No live reviews, replies, merges or lifecycle actions were sent
+  during development; tests use fake forges.
+
+## Verification
+
+The new entry point/metadata scenario and scope/pagination/action/thread scenarios
+were observed red against the pre-dashboard binary (`missing the cross-repository
+inbox entry point`), then green against the implementation. A further integration
+scenario verifies that switching PRs retains drafts without posting them. Unit
+tests cover identity deduplication, refresh retention, stale responses, GraphQL
+errors, pagination, head guards, thread permissions, stdin payloads, terminal
+control sanitization, adaptive layouts and diff-stat colors.
+
+Earlier styling/queue scenarios remain: spacious selected rows, row-aware resize,
+accented `[Enter]` expansion controls, and repository-selector continuity.
+
+Latest local verification: **192 e2e scenarios: 184 pass, 0 fail, 8 skip**
+(Mercurial/Jujutsu unavailable; installer source absent from the shallow checkout).
+Cargo tests (3041 library tests plus binary/integration/doc tests), Clippy with
+warnings denied, Rust formatting, pinned Ruff/ty, shell syntax and e2e harness
+self-tests pass. Reviewer error propagation and browser completion were also
+observed red before their fixes, then green.
+
+Detail styling was observed red waiting for the missing `CHANGES` section, then
+passed for both sidebar and expanded/scrollable views. Unit tests verify shared
+palette roles in Frappé, Latte and Dark, readable unknown/failure states, empty
+metadata, small layouts and terminal-control sanitization. The shared primitives
+live in `src/ui/metadata.rs`; the list and details reuse its diff-stat formatting.

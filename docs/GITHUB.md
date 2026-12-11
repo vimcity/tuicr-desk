@@ -36,6 +36,23 @@ When you reopen a pull request you have reviewed before, tuicr preselects the co
 your latest submitted review and marks the commits that review already covered with `✓`
 ([KEYBINDINGS.md](KEYBINDINGS.md#inline-commit-selector)).
 
+## Global dashboard
+
+`tuicr inbox` (or repository-local `scripts/prdesk`) opens a cross-repo personal
+inbox, including GitHub Enterprise with `--host`. It combines authored/requested/
+commented PRs with rich metadata, search, pagination, thread replies/resolution
+and confirmed PR lifecycle actions. `Enter` opens the existing PR reviewer;
+quitting it returns to the preserved global dashboard. No checkout is required.
+See [PRDESK.md](PRDESK.md) for complete behaviour and limits.
+
+## Return to the PR queue
+
+`:prs` reopens the same in-memory queue without another list request. Scope,
+filter, selection and scroll position are retained. `R` in the queue or `:prs!`
+refreshes it explicitly; failures leave the previous rows available with an error.
+This cache is scoped to the repository and process, not a background/global inbox.
+Opening and submitting reviews continue to validate the reviewed revision.
+
 ## Submit a review
 
 `:submit` opens a picker with four events:

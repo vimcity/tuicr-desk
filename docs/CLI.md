@@ -14,6 +14,7 @@ Related references: [CONFIG.md](CONFIG.md) for the config file and themes,
 |---|---|
 | `tuicr` | Open the TUI on the review target selector |
 | `tuicr tui` | Same TUI, explicit subcommand |
+| `tuicr inbox` | Cross-repository GitHub/GHE dashboard; no local checkout required |
 | `tuicr pr [target]` (`tuicr mr`) | Review a pull request, merge request, or Gerrit change |
 | `tuicr tui pr [target]` (`tuicr tui mr`) | Same, under the explicit TUI subcommand |
 | `tuicr review list` | List persisted review sessions |
@@ -60,6 +61,24 @@ hint naming the right command:
 
 There is no `tuicr help` subcommand. Use `-h` / `--help`, which also works per
 command (`tuicr review add --help`).
+
+## Dashboard (`tuicr inbox`)
+
+| Option | Meaning |
+|---|---|
+| `--host HOST` | GitHub/GHE hostname; default `GH_HOST`, then `github.com` |
+| `--org NAME` | Restrict every scope/search to one organization |
+| `--query QUERY` | Start a GitHub-native search rather than the personal inbox |
+| `--refresh-seconds N` | Background refresh interval (default 120); 0 disables it |
+| `--theme THEME`, `--appearance MODE` | Dashboard/reviewer theme and appearance |
+| `--no-update-check` | Accepted; inbox and its launched reviewer skip update checks |
+
+Local-diff/export flags are rejected for `inbox`. `Enter` suspends the dashboard
+terminal, invokes this same executable with a canonical `pr URL`, and resumes
+the preserved queue when the reviewer quits. No shell, checkout switching,
+separate installation or credentials are involved. See [PRDESK.md](PRDESK.md)
+for keys, safety and limits. `scripts/prdesk` is a repository-local wrapper for
+this command, not a global installer.
 
 ## Flags
 
