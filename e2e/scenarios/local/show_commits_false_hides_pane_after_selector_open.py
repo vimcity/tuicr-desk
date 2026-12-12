@@ -9,7 +9,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
     repos.write(s.dir / "config" / "tuicr" / "config.toml", "show_commits = false\n")
-    tui = s.start(cwd=repo, keep=True)  # keep the config written above
+    tui = s.start("tui", cwd=repo, keep=True)  # keep the config written above
     tui.wait_for("Unstaged changes")
     tui.keys("j", "j", "Space", "Space", "Enter")  # rows: unstaged, staged, fix, feat, base -> fix + feat
     tui.wait_for("Files · 0/8").settle(0.4)

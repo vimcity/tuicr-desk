@@ -30,9 +30,11 @@ tuicr inbox --host github.company.com --org my-team
 tuicr inbox --query 'repo:my-team/service label:bug is:open'
 ```
 
-The one binary is `tuicr` (`target/release/tuicr`); the dashboard is its
-`inbox` subcommand. No checkout is needed to review a PR. With
-[Task](https://taskfile.dev/), use `task build`, `task run` and `task check`.
+The one binary is `tuicr` (`target/release/tuicr`); bare `tuicr` opens the
+dashboard and `tuicr inbox` is the explicit form. Local review stays explicit:
+`tuicr tui`, or review flags like `-w`, `-r` and `--stdin` on the bare command.
+No checkout is needed to review a PR. With [Task](https://taskfile.dev/), use
+`task build`, `task run` and `task check`.
 
 Install the binary for use from any directory:
 

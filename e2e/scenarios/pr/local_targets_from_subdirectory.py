@@ -9,7 +9,7 @@ def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
     repos.git(repo, "remote", "add", "origin", "https://github.com/octo/demo.git")
     # 1. create a local session at the root (comment on the unstaged diff), save, quit
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes").keys("Enter").wait_for("unstaged line")
     tui.cursor_on("unstaged line").comment("root-session-comment")
     tui.save().cmd("q!").wait_exit()

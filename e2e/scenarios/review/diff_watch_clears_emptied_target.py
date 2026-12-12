@@ -7,7 +7,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
     repos.write(s.dir / "config/tuicr/config.toml", "diff_watch_interval_ms = 200\n")
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes").keys("j", "Enter").wait_for("staged addition")
     repos.git(repo, "commit", "-qm", "commit staged target")
     tui.wait_for("No staged changes", 15).wait_gone("staged addition")

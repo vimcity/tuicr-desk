@@ -16,17 +16,17 @@ def main(s: Scenario) -> None:
         repos.write(repo / "tracked.txt", "second commit\n")
         repos.git(repo, "commit", "-qam", "second")
         repos.write(repo / "untracked.txt", "excluded\n")
-        tui = s.start(cwd=repo, name=name, keep=True)
+        tui = s.start("tui", cwd=repo, name=name, keep=True)
         tui.wait_for("second").expect(r"Unstaged changes.*\(no changes\)").expect(r"Staged changes.*\(no changes\)")
         assert git.cli_backend(name) == (backend == "cli"), f"{name}: wrong backend; git calls: {git.calls(name)}"
         tui.keys("Enter").expect("second commit").reject(r"untracked\.txt").quit()
         repo = repos.empty_repo(s.dir / f"unborn_{backend}")
         repos.write(repo / "new.txt", "untracked content\n")
-        for args in ((), ("-w",)):
+        for args in (("tui",), ("-w",)):
             result = s.cli_result("--no-update-check", *args, cwd=repo, name=name)
             assert result.rc == 1 and "No changes to review" in result.out, result.out
         repos.git(repo, "add", "new.txt")
-        tui = s.start(cwd=repo, name=name, keep=True)
+        tui = s.start("tui", cwd=repo, name=name, keep=True)
         tui.wait_for("Staged changes").expect(r"Unstaged changes.*\(no changes\)")
         tui.reject(r"Staged changes.*\(no changes\)").keys("Enter")
         tui.expect(r"▢ A new\.txt").expect("untracked content").quit()

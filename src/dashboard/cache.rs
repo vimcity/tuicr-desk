@@ -10,8 +10,8 @@ use chrono::{DateTime, Utc};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
-use super::model::{Row, Scope};
 use super::Dashboard;
+use super::model::{Row, Scope};
 
 #[derive(Serialize, Deserialize)]
 struct ScopeCache {
@@ -140,7 +140,7 @@ pub(super) fn persist_to(dashboard: &Dashboard, file_path: &std::path::Path) {
     }
     let tmp = file_path.with_extension("json.tmp");
     if fs::write(&tmp, &raw).is_ok() {
-        let _ = fs::rename(&tmp, &file_path);
+        let _ = fs::rename(&tmp, file_path);
     }
 }
 

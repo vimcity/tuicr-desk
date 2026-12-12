@@ -530,7 +530,10 @@ pub fn format_remote_review_summary_lines(
 
 /// Summary lines at the width every counter (annotations, navigation, row
 /// heights) agrees on. Single source of truth for review-scope summary rows.
-pub fn remote_summary_lines(app: &App, summary: &crate::forge::remote_comments::RemoteReviewSummary) -> Vec<Line<'static>> {
+pub fn remote_summary_lines(
+    app: &App,
+    summary: &crate::forge::remote_comments::RemoteReviewSummary,
+) -> Vec<Line<'static>> {
     format_remote_review_summary_lines(
         &app.theme,
         summary,
@@ -601,8 +604,13 @@ pub fn format_comment_lines(
     // carry state across lines.
     let mut body_lines = markdown_body_lines(theme, content, content_area);
     for line in &mut body_lines {
-        line.spans
-            .insert(0, Span::styled(BORDER_PREFIX, border_style_for(theme, &comment_type, author)));
+        line.spans.insert(
+            0,
+            Span::styled(
+                BORDER_PREFIX,
+                border_style_for(theme, &comment_type, author),
+            ),
+        );
     }
     comment_box(theme, &comment_type, author, line_range, width, body_lines)
 }
@@ -621,8 +629,13 @@ pub fn format_rendered_comment_lines(
     let content_area = width.saturating_sub(BORDER_PREFIX_WIDTH + 2);
     let mut body_lines = super::markdown_preview::render(theme, content, content_area);
     for line in &mut body_lines {
-        line.spans
-            .insert(0, Span::styled(BORDER_PREFIX, border_style_for(theme, &comment_type, author)));
+        line.spans.insert(
+            0,
+            Span::styled(
+                BORDER_PREFIX,
+                border_style_for(theme, &comment_type, author),
+            ),
+        );
     }
     comment_box(theme, &comment_type, author, None, width, body_lines)
 }
@@ -1387,8 +1400,12 @@ mod tests {
             url: String::new(),
         };
 
-        let lines =
-            format_remote_review_summary_lines(&test_theme(), &summary, Some(ForgeKind::GitHub), 80);
+        let lines = format_remote_review_summary_lines(
+            &test_theme(),
+            &summary,
+            Some(ForgeKind::GitHub),
+            80,
+        );
         let header = lines[0]
             .spans
             .iter()

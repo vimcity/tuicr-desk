@@ -15,7 +15,7 @@ def main(s: Scenario) -> None:
                 if not enabled:
                     config += "include_untracked = false\n"
                 repos.write(s.path_of(name) / "config/tuicr/config.toml", config)
-                args = ("-r", "HEAD", "-w") if mode == "combined" else ("-w",) if mode == "worktree" else ()
+                args = ("-r", "HEAD", "-w") if mode == "combined" else ("-w",) if mode == "worktree" else ("tui",)
                 tui = s.start(*args, cwd=repo, name=name, keep=True)
                 tui.wait_for("Unstaged changes|unstaged line")  # the backend has opened the repository
                 assert git.cli_backend(name) == (backend == "cli"), (

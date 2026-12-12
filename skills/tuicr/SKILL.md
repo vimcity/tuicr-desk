@@ -99,7 +99,7 @@ When the user needs an interactive tuicr pane and no active session exists:
 | `$TMUX` is set | Run `tuicr-wrapper.sh /path/to/repo -- <scope>` |
 | `$ZELLIJ` is set | Run `tuicr-wrapper-zellij.sh /path/to/repo -- <scope>` |
 | `$HERDR_ENV` is `1` | Run `tuicr-wrapper-herdr.sh /path/to/repo -- <scope>` |
-| None is set | Tell the user you are waiting for them to start `tuicr` in the repo, then attach with `tuicr review list` after they say it is ready |
+| None is set | Tell the user you are waiting for them to start `tuicr tui` in the repo, then attach with `tuicr review list` after they say it is ready |
 
 `<scope>` is `-w` for uncommitted working-tree changes or `-r <revset>` for a
 commit range — always pass one explicitly so the user is never left to pick

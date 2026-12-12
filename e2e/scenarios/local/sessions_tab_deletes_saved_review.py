@@ -6,12 +6,12 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes").keys("Enter")
     tui.wait_for("unstaged line").cursor_on("unstaged line")
     tui.comment("delete me")
     tui.quit()
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes")
     tui.keys("Tab", "Tab").wait_for("1 comments")
     tui.keys("d", "d").wait_for(r"Delete this saved review\?")

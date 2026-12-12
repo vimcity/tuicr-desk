@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# Open the git fixture, see the file tree + a diff, quit with :q. The bare binary (no --no-update-check) starts: its
-# update check goes through a local proxy that records the request and drops it, so no real network is used.
+# Open the git fixture via `tuicr tui`, see the file tree + a diff, quit with :q. Started without
+# --no-update-check: its update check goes through a local proxy that records the request and drops it,
+# so no real network is used.
 import socket
 import threading
 
@@ -35,7 +36,7 @@ def main(s: Scenario) -> None:
     threading.Thread(target=serve, daemon=True).start()
     url = f"http://127.0.0.1:{proxy.getsockname()[1]}"
     env = {"HTTPS_PROXY": url, "https_proxy": url, "ALL_PROXY": url}
-    tui = s.start_cmd([TUICR_BIN], cwd=repo, env=env)  # no --no-update-check: the bare binary starts
+    tui = s.start_cmd([TUICR_BIN, "tui"], cwd=repo, env=env)  # no --no-update-check: the update check still runs
     tui.wait_for("Staged changes|Unstaged changes")  # commit selector
     wait_cmd(10, lambda: "CONNECT crates.io:443 HTTP/1.1" in requests)  # the update check ran, through the proxy
     tui.keys("Enter")

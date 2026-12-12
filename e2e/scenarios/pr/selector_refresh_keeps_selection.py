@@ -10,7 +10,7 @@ def list_calls(tui: Tui) -> int:
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
-    tui = s.start(cwd=repo, env={"E2E_VARIANT": "second_pr"})
+    tui = s.start("tui", cwd=repo, env={"E2E_VARIANT": "second_pr"})
     tui.wait_for("Pull Requests").keys("Tab").wait_for("2 loaded")
     tui.keys("/", "alice", "Enter", "j").wait_for(r"▸ #2\s")
     assert list_calls(tui) == 1

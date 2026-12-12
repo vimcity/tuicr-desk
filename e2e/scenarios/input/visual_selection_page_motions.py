@@ -13,7 +13,7 @@ def main(s: Scenario) -> None:
     repos.write(repo / "lines.txt", "".join(f"row-{n:03}\n" for n in range(1, 201)))
 
     clipboard = s.fake_clipboard()
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes").keys("Enter")
     tui.wait_for("Files · 0/1")
 

@@ -10,7 +10,7 @@ SEARCH = "review-requested:@me draft:false"
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
     repos.write(s.dir / "config" / "tuicr" / "config.toml", f'[forge]\npr_search = "{SEARCH}"\n')
-    tui = s.start(cwd=repo, keep=True, env={"E2E_LIST_ROWS": "45"})
+    tui = s.start("tui", cwd=repo, keep=True, env={"E2E_LIST_ROWS": "45"})
     tui.wait_for("Pull Requests").settle().keys("Tab").wait_for("Row 1 ")
     tui.wait_for("r search")  # the hint names the configured search scope, not "requested"
     tui.keys("r").wait_for("search · ").wait_for("Row 1 ")

@@ -11,7 +11,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     s.use_hg()
     repo = repos.hg_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes")
     tui.keys("Enter")
     tui.wait_for(r"z\.txt")

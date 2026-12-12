@@ -530,7 +530,20 @@ impl From<Cli> for CliArgs {
                 (TuiOptions::default(), None, Some(command), None, false)
             }
             Some(Subcmd::Update { version }) => (TuiOptions::default(), None, None, version, true),
-            None => (cli.tui_options, None, None, None, false),
+            None => {
+                // Bare `tuicr` opens the dashboard; the local review TUI stays
+                // explicit (`tuicr tui` or any review flag). This fork's entry
+                // point is the cross-repo inbox, not the local diff.
+                if !cli.tui_options.has_review_intent() {
+                    inbox_command = Some(InboxOptions {
+                        host: inbox_host(),
+                        org: None,
+                        query: None,
+                        refresh_seconds: 120,
+                    });
+                }
+                (cli.tui_options, None, None, None, false)
+            }
         };
         Self {
             theme: options.theme,
@@ -562,6 +575,22 @@ impl TuiOptions {
             || self.appearance.is_some()
             || self.stdout
             || self.no_update_check
+            || self.revisions.is_some()
+            || self.working_tree
+            || self.path_filter.is_some()
+            || !self.file_paths.is_empty()
+            || self.start_line.is_some()
+            || self.all_files
+            || self.stdin
+            || self.repo_url.is_some()
+            || self.remote.is_some()
+    }
+
+    /// Flags that mean "review this local target". Only these keep the local
+    /// TUI as the bare-invocation behavior; theme/appearance/update-check are
+    /// shared with the dashboard and do not.
+    fn has_review_intent(&self) -> bool {
+        self.stdout
             || self.revisions.is_some()
             || self.working_tree
             || self.path_filter.is_some()
@@ -828,6 +857,46 @@ mod tests {
             .expect("parse should succeed");
         assert_eq!(parsed.file_paths, ["README.md"]);
         assert_eq!(parsed.start_line, Some(42));
+    }
+
+    #[test]
+    fn bare_invocation_opens_the_dashboard_and_flags_keep_local_review() {
+        let bare = parse_for_test(&["tuicr"]).expect("parse should succeed");
+        assert!(
+            bare.inbox_command.is_some(),
+            "bare tuicr must open the inbox dashboard"
+        );
+        assert!(
+            bare.inbox_command
+                .as_ref()
+                .is_some_and(|o| o.refresh_seconds == 120)
+        );
+        for args in [
+            vec!["tuicr", "tui"],
+            vec!["tuicr", "-w"],
+            vec!["tuicr", "-r", "HEAD~1..HEAD"],
+            vec!["tuicr", "--stdin"],
+        ] {
+            let parsed = parse_for_test(&args).expect("parse should succeed");
+            assert!(
+                parsed.inbox_command.is_none(),
+                "{args:?} must keep the local review TUI"
+            );
+        }
+        // Theme/appearance/update-check are shared with the dashboard and do
+        // not pull a bare invocation back into local review.
+        for args in [
+            vec!["tuicr", "--theme", "nord-dark"],
+            vec!["tuicr", "--no-update-check"],
+        ] {
+            let parsed = parse_for_test(&args).expect("parse should succeed");
+            assert!(
+                parsed.inbox_command.is_some(),
+                "{args:?} must open the dashboard"
+            );
+        }
+        let inbox = parse_for_test(&["tuicr", "inbox"]).expect("parse should succeed");
+        assert!(inbox.inbox_command.is_some());
     }
 
     #[test]

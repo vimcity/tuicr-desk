@@ -12,7 +12,7 @@ def main(s: Scenario) -> None:
     tui.wait_for("Files · 0/4").expect(r"M a\.txt").expect(r"D b\.txt").expect(r"A c\.txt")
     tui.expect("c one").expect("a two").reject("a wip|d wip")  # nothing of the working-copy change
     tui.quit()
-    rng = s.start(cwd=repo, name=f"{s.name}_range")
+    rng = s.start("tui", cwd=repo, name=f"{s.name}_range")
     rng.wait_for("wip").keys("Space", "Space", "Enter")  # rows: wip, second -> both
     rng.wait_for("Files · 0/4").expect(r"A c\.txt").expect(r"A d\.txt").expect(r"D b\.txt")
     rng.expect("a wip").expect("a two")

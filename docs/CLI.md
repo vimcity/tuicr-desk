@@ -12,9 +12,9 @@ Related references: [CONFIG.md](CONFIG.md) for the config file and themes,
 
 | Form | What it does |
 |---|---|
-| `tuicr` | Open the TUI on the review target selector |
-| `tuicr tui` | Same TUI, explicit subcommand |
-| `tuicr inbox` | Cross-repository GitHub/GHE dashboard; no local checkout required |
+| `tuicr` | Open the cross-repository inbox dashboard (this fork's default entry point). With review flags (`-w`, `-r`, `--stdin`, `--file`, …) it opens the local review TUI instead |
+| `tuicr tui` | Local review TUI on the target selector / local diff; the explicit local entry point |
+| `tuicr inbox` | Same dashboard as bare `tuicr`, explicit subcommand; no local checkout required |
 | `tuicr pr [target]` (`tuicr mr`) | Review a pull request, merge request, or Gerrit change |
 | `tuicr tui pr [target]` (`tuicr tui mr`) | Same, under the explicit TUI subcommand |
 | `tuicr review list` | List persisted review sessions |

@@ -10,19 +10,21 @@ reviewer rather than maintaining another diff/review engine.
 ```sh
 cd tuicr-desk
 cargo build --release --locked
-./scripts/prdesk
-# Same entry point without the wrapper:
-./target/release/tuicr inbox
+tuicr inbox          # bare `tuicr` opens this same dashboard
 # Enterprise / organization / native GitHub search:
-./scripts/prdesk --host github.company.com --org my-team
-./scripts/prdesk --query 'repo:my-team/service label:bug is:open'
+tuicr inbox --host github.company.com --org my-team
+tuicr inbox --query 'repo:my-team/service label:bug is:open'
 ```
+
+Bare `tuicr` (no subcommand, no review flags) opens the dashboard; the local
+review TUI stays explicit via `tuicr tui` or review flags (`-w`, `-r`,
+`--stdin`, `--file`, …).
 
 With Task installed, use `task build`, `task run -- --host HOST --org ORG` and
 `task check` from this repository. `run` builds before launching; the executable
 is `target/release/tuicr`. These commands do not install anything globally.
 
-Run the launcher from any directory; no checkout is required. Authentication stays with `gh`.
+Run the dashboard from any directory; no checkout is required. Authentication stays with `gh`.
 Host precedence is `--host`, `GH_HOST`, then `github.com`. Dashboard rows always
 open a canonical URL on that host; no checkout or branch is changed.
 

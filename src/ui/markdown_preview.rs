@@ -291,7 +291,10 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
             }
             Event::Code(text) => preview.current.push(Span::styled(
                 format!(" {} ", clean(&text)),
-                preview.style().fg(theme.comment_praise).bg(theme.bg_highlight),
+                preview
+                    .style()
+                    .fg(theme.comment_praise)
+                    .bg(theme.bg_highlight),
             )),
             Event::Text(text) => preview.push(&text),
             Event::SoftBreak => preview.push(" "),

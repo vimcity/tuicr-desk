@@ -11,7 +11,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     s.use_jj()
     repo = repos.jj_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("wip").expect("second").expect("base").expect("jj:")
     tui.keys("Enter")
     tui.wait_for("Files · 0/3").expect(r"M a\.txt").expect(r"A d\.txt").expect("a wip").expect("d wip")

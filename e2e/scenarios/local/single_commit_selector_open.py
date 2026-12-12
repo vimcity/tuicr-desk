@@ -7,7 +7,7 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes")
     tui.keys("j", "j", "j")  # rows: unstaged, staged, fix, feat, base -> cursor on "feat"
     tui.keys("Enter")

@@ -6,7 +6,7 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.git_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes").keys("Enter")
     tui.wait_for("unstaged line")
     # modify the file on disk, :e picks it up
@@ -22,7 +22,7 @@ def main(s: Scenario) -> None:
     tui.save()
     tui.cmd("q!").wait_exit()
     # restart in the same repo: same selection, comment and reviewed mark come back
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes").keys("Enter")
     tui.wait_for("Files · 1/2").expect(r"✓ README\.md")
     tui.cmd("summary").wait_for("SUMMARY").expect("persist me")

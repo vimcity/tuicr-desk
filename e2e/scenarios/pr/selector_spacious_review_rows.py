@@ -8,7 +8,7 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
-    tui = s.start("--theme", "catppuccin-frappe", cwd=repo, cols=120, rows=18, env={"E2E_LIST_ROWS": "12"})
+    tui = s.start("tui", "--theme", "catppuccin-frappe", cwd=repo, cols=120, rows=18, env={"E2E_LIST_ROWS": "12"})
     tui.wait_for("Pull Requests").keys("Tab").wait_for("Row 1 alpha").settle()
     rows = tui.screen(join=False).splitlines()
     title_row = next(i for i, row in enumerate(rows) if "Row 1 alpha" in row)

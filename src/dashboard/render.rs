@@ -478,7 +478,7 @@ pub(super) fn compact_row(row: &Row, theme: &Theme, width: usize, style: Style) 
     let checks = checks_tone(row);
     // Bare status glyphs (review, checks) plus an open-thread marker; the
     // labelled text lives in the preview and details panes.
-    let mut status = vec![metadata::text(status_mark(review).to_string(), review, theme)];
+    let mut status = vec![metadata::text(status_mark(review), review, theme)];
     status.push(metadata::text(
         format!(" {}", status_mark(checks)),
         checks,

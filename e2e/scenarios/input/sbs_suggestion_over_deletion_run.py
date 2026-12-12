@@ -40,7 +40,7 @@ def main(s: Scenario) -> None:
     repos.write(repo / "shapes.rs", NEW)
 
     repos.write(s.dir / "config" / "tuicr" / "config.toml", 'diff_view = "side-by-side"\n')
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes").keys("Enter")
     tui.wait_for("Files · 0/1")
     tui.cursor_on(r"Shape::Circle \{ r \} => \{")

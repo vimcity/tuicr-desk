@@ -12,7 +12,7 @@ def main(s: Scenario) -> None:
     r = s.cli_result("--no-update-check", "-w", cwd=repo)
     assert r.rc == 1, f"expected exit 1, got {r.rc}\n{r.out}"
     assert "No changes to review" in r.out, f"no empty-state message:\n{r.out}"
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("settle the work tree").expect("fix: greeting")
     tui.expect(r"Unstaged changes.*\(no changes\)").expect(r"Staged changes.*\(no changes\)")
     tui.keys("k", "k", "Enter").wait_for("No unstaged changes")

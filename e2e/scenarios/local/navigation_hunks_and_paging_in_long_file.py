@@ -18,7 +18,7 @@ def main(s: Scenario) -> None:
     for i, w in ((10, "ten"), (100, "hundred"), (190, "ninety")):
         lines[i - 1] = f"row {w} CHANGED"
     repos.write(many, "\n".join(lines))
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes").keys("Enter").wait_for(r"many\.txt")
     tui.wait_for(r"@@ -187,7 \+187,7 @@")  # all three hunks are on screen at this size
 

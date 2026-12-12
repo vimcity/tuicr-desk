@@ -8,7 +8,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     s.use_jj()
     repo = repos.jj_repo(s.dir / "repo")
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("wip").expect("second").keys("j", "Enter")  # rows: wip, second, base -> review "second" alone
     tui.wait_for(r"A c\.txt").keys("Escape").cursor_on(r"1 ▌ c one")
     tui.comment("survives amend")
@@ -18,7 +18,7 @@ def main(s: Scenario) -> None:
     # Reword "second": same change, new commit id.
     repos.run(repo, "jj", "--quiet", "describe", "-r", 'description(substring:"second")', "-m", "second, reworded")
 
-    again = s.start(cwd=repo, keep=True)
+    again = s.start("tui", cwd=repo, keep=True)
     again.wait_for("reworded").keys("j", "Enter")
     again.wait_for(r"A c\.txt").keys("Escape")
     again.wait_for("survives amend")

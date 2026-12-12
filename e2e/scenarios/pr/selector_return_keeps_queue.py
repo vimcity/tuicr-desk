@@ -6,7 +6,7 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
-    tui = s.start(cwd=repo, env={"E2E_VARIANT": "second_pr"})
+    tui = s.start("tui", cwd=repo, env={"E2E_VARIANT": "second_pr"})
     tui.wait_for("Pull Requests").keys("Tab").wait_for("2 loaded")
     tui.keys("/", "alice", "Enter", "j").wait_for(r"▸ #2\s")
     tui.keys("Enter").wait_for("octo/demo#2").wait_for(r"other\.rs")

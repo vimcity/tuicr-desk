@@ -12,7 +12,7 @@ def main(s: Scenario) -> None:
     (repo / "leak_link").symlink_to("../secret.txt")  # relative: short enough to show whole
     repos.write(d / "config/tuicr/config.toml", 'backend = "cli"\n')
     git = flows.GitCalls(s)
-    tui = s.start(cwd=repo, keep=True)  # keep the config written above
+    tui = s.start("tui", cwd=repo, keep=True)  # keep the config written above
     tui.wait_for("Unstaged changes")
     assert git.cli_backend(), f'backend = "cli" did not take effect; git calls: {git.calls()}'
     tui.keys("Enter")

@@ -9,7 +9,7 @@ def main(s: Scenario) -> None:
     columns = []
     for name, branch in (("ascii", "abcdefghij"), ("wide", "界界界界界")):
         repos.git(repo, "switch", "-c", branch)
-        tui = s.start(cwd=repo, name=name, cols=60)
+        tui = s.start("tui", cwd=repo, name=name, cols=60)
         tui.wait_for("Staged changes")
         strip = next(line for line in tui.screen().splitlines() if "Pull Requests" in line and "Sessions" in line)
         indicator = f"git:{branch}"

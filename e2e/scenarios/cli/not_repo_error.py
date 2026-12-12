@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-# Started outside any repository, tuicr exits 1 before the TUI with a "Not a repository" diagnostic
-# (docs/CLI.md exit codes).
+# Started outside any repository, `tuicr tui` exits 1 before the TUI with a "Not a repository"
+# diagnostic (docs/CLI.md exit codes). Bare tuicr opens the dashboard, which needs no repository.
 from e2e import Scenario, grep, repos, scenario
 
 
 @scenario
 def main(s: Scenario) -> None:
     plain = repos.fresh(s.dir / "plain")
-    r = s.cli_result("--no-update-check", cwd=plain)
+    r = s.cli_result("--no-update-check", "tui", cwd=plain)
     assert r.rc == 1, f"expected exit 1, got {r.rc}\n{r.out}"
     assert grep("Not a repository", r.out), f"no repository diagnostic:\n{r.out}"
     assert grep("git, jujutsu, or mercurial repository", r.out), f"no hint about supported VCSs:\n{r.out}"

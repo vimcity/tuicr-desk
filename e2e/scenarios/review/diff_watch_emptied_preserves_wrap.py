@@ -10,7 +10,7 @@ def main(s: Scenario) -> None:
     repos.write(repo / "long.txt", "word " * 60 + "TAIL_BEFORE\n")
     repos.git(repo, "add", "long.txt")
 
-    tui = s.start(cwd=repo, keep=True)
+    tui = s.start("tui", cwd=repo, keep=True)
     tui.wait_for("Unstaged changes").keys("j", "Enter").wait_for(r"long\.txt")
     tui.cmd("set wrap").wait_for("TAIL_BEFORE")
 

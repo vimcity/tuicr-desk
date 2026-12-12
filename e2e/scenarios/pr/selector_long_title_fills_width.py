@@ -11,7 +11,7 @@ TITLE = "Resolve revision ranges oldest-first and quote the user's revset in eve
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
-    tui = s.start(cwd=repo, cols=200, env={"E2E_VARIANT": "long_title"})
+    tui = s.start("tui", cwd=repo, cols=200, env={"E2E_VARIANT": "long_title"})
     tui.wait_for("Pull Requests").settle().keys("Tab").wait_for("#1 ")
     tui.expect(re.escape(TITLE), 2).expect("alice")  # metadata no longer competes with the title for width
     tui.quit()

@@ -10,7 +10,7 @@ def main(s: Scenario) -> None:
     def cached() -> list[str]:
         return repos.git(repo, "diff", "--cached", "--name-only").splitlines()
 
-    tui = s.start(cwd=repo)
+    tui = s.start("tui", cwd=repo)
     tui.wait_for("Unstaged changes")
     tui.keys("Enter")
     tui.wait_for(r"▢ M README\.md")

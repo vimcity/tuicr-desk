@@ -8,7 +8,7 @@ from e2e import Scenario, repos, scenario
 @scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
-    tui = s.start(cwd=repo, env={"E2E_LIST_ROWS": "45", "E2E_LIST_FAIL_ABOVE": "31"})
+    tui = s.start("tui", cwd=repo, env={"E2E_LIST_ROWS": "45", "E2E_LIST_FAIL_ABOVE": "31"})
     tui.wait_for("Pull Requests").settle().keys("Tab").wait_for("Row 1 ").wait_for("30 loaded")
     for _ in range(30):
         tui.keys("j")

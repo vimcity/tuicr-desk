@@ -18,7 +18,7 @@ def main(s: Scenario) -> None:
     repos.write(many, "\n".join(lines))
 
     def open_diff() -> Tui:
-        tui = s.start(cwd=repo, keep=True)
+        tui = s.start("tui", cwd=repo, keep=True)
         tui.wait_for("Unstaged changes").keys("Enter").wait_for(r"many\.txt")
         return tui.wait_for(r"@@ -187,7 \+187,7 @@")
 

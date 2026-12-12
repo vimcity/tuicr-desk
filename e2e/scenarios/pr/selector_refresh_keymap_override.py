@@ -7,7 +7,7 @@ from e2e import Scenario, repos, scenario
 def main(s: Scenario) -> None:
     repo = repos.pr_repo(s.dir / "repo")
     repos.write(s.dir / "config" / "tuicr" / "config.toml", '[keys.targets]\n"R" = "none"\n"f" = "refresh-pr-list"\n')
-    tui = s.start(cwd=repo, keep=True, env={"E2E_VARIANT": "second_pr"})
+    tui = s.start("tui", cwd=repo, keep=True, env={"E2E_VARIANT": "second_pr"})
     tui.wait_for("Pull Requests").keys("Tab").wait_for("2 loaded")
     tui.keys("/", "alice", "Enter", "j").wait_for(r"▸ #2\s")
     before = tui.forge_count('"pr", "list"')
