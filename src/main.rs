@@ -130,8 +130,12 @@ fn main() -> anyhow::Result<()> {
         }
     });
     startup_warnings.extend(config_outcome.warnings);
-    if cli_args.inbox_command.is_some()
-        && cli_args.theme.is_none()
+    // The fork's identity theme is catppuccin-frappe. Default to it for every view —
+    // selector, diff, and inbox alike — so the panels share one palette unless the user
+    // explicitly chose a theme or appearance somewhere. Previously this was gated on the
+    // inbox only, which left the selector/local views on the built-in dark palette and made
+    // them look like a different app next to the dashboard.
+    if cli_args.theme.is_none()
         && config_outcome.config.as_ref().is_none_or(|cfg| {
             cfg.theme.is_none()
                 && cfg.theme_dark.is_none()

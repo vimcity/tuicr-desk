@@ -28,9 +28,12 @@ Run the dashboard from any directory; no checkout is required. Authentication st
 Host precedence is `--host`, `GH_HOST`, then `github.com`. Dashboard rows always
 open a canonical URL on that host; no checkout or branch is changed.
 
-The dashboard defaults to opaque Catppuccin Frappé unless theme/appearance config
-or CLI options choose otherwise. All bundled/custom themes still work. Theme and
-appearance CLI choices are forwarded to the reviewer. For persistent review
+The whole app — target selector, diff views, and dashboard — defaults to Catppuccin
+Frappé unless theme/appearance config or CLI options choose otherwise, so every panel
+shares one palette instead of the selector falling back to a different theme. The
+dashboard paints an opaque background; the local diff views keep their transparent
+panel background. All bundled/custom themes still work. Theme and appearance CLI
+choices are forwarded to the reviewer. For persistent review
 preferences, merge [examples/prdesk-config.toml](../examples/prdesk-config.toml)
 into your existing tuicr config, rather than overwriting it.
 

@@ -9,7 +9,7 @@ Workflow areas (`e2e/scenarios/<area>/<behaviour>.py`; each file's header commen
 | `diff` | Diff view: wrap, side-by-side, scroll, goto/expand context, relative numbers, `:focus` |
 | `comments` | Comment input, types, side-by-side anchors, `:clear*` |
 | `review` | Reviewed marks, session persistence/merge, quit guards, diff watch |
-| `theme` | `:theme` picker, apply/rollback, `--theme` |
+| `theme` | `:theme` picker, apply/rollback, `--theme`, default palette |
 | `input` | Prompts, mouse, paste, visual selection, goto guards |
 | `help` | Help popup |
 | `ui` | Chrome: header/chips, config layout, leader and quit keys, minimal UI, how frames reach the terminal |
