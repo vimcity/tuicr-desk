@@ -74,7 +74,11 @@ impl Preview<'_> {
                     } else {
                         continuation.clone()
                     },
-                    Style::default().fg(self.theme.fg_dim),
+                    Style::default().fg(if self.quote > 0 {
+                        self.theme.pending
+                    } else {
+                        self.theme.fg_dim
+                    }),
                 ),
             );
             self.lines.push(Line::from(spans));
@@ -176,7 +180,7 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
                 preview.flush();
                 preview.styles.push(
                     Style::default()
-                        .fg(theme.border_focused)
+                        .fg(theme.file_renamed)
                         .add_modifier(Modifier::BOLD),
                 );
             }
@@ -191,25 +195,41 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
                 }
                 preview.blank();
             }
-            Event::Start(Tag::Strong) => preview
-                .styles
-                .push(preview.style().add_modifier(Modifier::BOLD)),
-            Event::Start(Tag::Emphasis) => preview
-                .styles
-                .push(preview.style().add_modifier(Modifier::ITALIC)),
-            Event::Start(Tag::Strikethrough) => preview
-                .styles
-                .push(preview.style().add_modifier(Modifier::CROSSED_OUT)),
+            Event::Start(Tag::Strong) => preview.styles.push(
+                preview
+                    .style()
+                    .fg(theme.pending)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Event::Start(Tag::Emphasis) => preview.styles.push(
+                preview
+                    .style()
+                    .fg(theme.comment_suggestion)
+                    .add_modifier(Modifier::ITALIC),
+            ),
+            Event::Start(Tag::Strikethrough) => preview.styles.push(
+                preview
+                    .style()
+                    .fg(theme.fg_dim)
+                    .add_modifier(Modifier::CROSSED_OUT),
+            ),
             Event::End(TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough) => {
                 preview.pop_style()
             }
             Event::Start(Tag::BlockQuote(_)) => {
                 preview.flush();
                 preview.quote += 1;
+                preview.styles.push(
+                    preview
+                        .style()
+                        .fg(theme.pending)
+                        .add_modifier(Modifier::ITALIC),
+                );
             }
             Event::End(TagEnd::BlockQuote(_)) => {
                 preview.flush();
                 preview.quote = preview.quote.saturating_sub(1);
+                preview.pop_style();
                 preview.blank();
             }
             Event::Start(Tag::List(start)) => {
@@ -253,7 +273,7 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
                 preview.styles.push(
                     preview
                         .style()
-                        .fg(theme.border_focused)
+                        .fg(theme.comment_note)
                         .add_modifier(Modifier::UNDERLINED),
                 );
                 preview.links.push((dest_url.into_string(), String::new()));
@@ -271,7 +291,7 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
             }
             Event::Code(text) => preview.current.push(Span::styled(
                 format!(" {} ", clean(&text)),
-                preview.style().fg(theme.branch_name).bg(theme.bg_highlight),
+                preview.style().fg(theme.comment_praise).bg(theme.bg_highlight),
             )),
             Event::Text(text) => preview.push(&text),
             Event::SoftBreak => preview.push(" "),

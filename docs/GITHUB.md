@@ -38,7 +38,7 @@ your latest submitted review and marks the commits that review already covered w
 
 ## Global dashboard
 
-`tuicr inbox` (or repository-local `scripts/prdesk`) opens a cross-repo personal
+`tuicr inbox` opens a cross-repo personal
 inbox, including GitHub Enterprise with `--host`. It combines authored/requested/
 commented PRs with rich metadata, search, pagination, thread replies/resolution
 and confirmed PR lifecycle actions. `Enter` opens the existing PR reviewer;

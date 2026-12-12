@@ -79,8 +79,8 @@ Local-diff/export flags are rejected for `inbox`. `Enter` suspends the dashboard
 terminal, invokes this same executable with a canonical `pr URL`, and resumes
 the preserved queue when the reviewer quits. No shell, checkout switching,
 separate installation or credentials are involved. See [PRDESK.md](PRDESK.md)
-for keys, safety and limits. `scripts/prdesk` is a repository-local wrapper for
-this command, not a global installer.
+for keys, safety and limits. The dashboard is the `inbox` subcommand of the
+same `tuicr` binary; there is no separate launcher.
 
 ## Flags
 

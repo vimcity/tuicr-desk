@@ -23,24 +23,23 @@ Requires a stable Rust toolchain and an authenticated [GitHub CLI](https://cli.g
 git clone https://github.com/vimcity/tuicr-desk.git
 cd tuicr-desk
 cargo build --release --locked
-./scripts/prdesk
+tuicr inbox
 
 # Enterprise / organization / native search:
-./scripts/prdesk --host github.company.com --org my-team
-./scripts/prdesk --query 'repo:my-team/service label:bug is:open'
+tuicr inbox --host github.company.com --org my-team
+tuicr inbox --query 'repo:my-team/service label:bug is:open'
 ```
 
-The binary is `target/release/tuicr`; `scripts/prdesk` launches `tuicr inbox`.
-No checkout is needed to review a PR. With [Task](https://taskfile.dev/), use
-`task build`, `task run` and `task check`.
+The one binary is `tuicr` (`target/release/tuicr`); the dashboard is its
+`inbox` subcommand. No checkout is needed to review a PR. With
+[Task](https://taskfile.dev/), use `task build`, `task run` and `task check`.
 
-Install the built binary and dashboard launcher for use from any directory:
+Install the binary for use from any directory:
 
 ```sh
-task install                        # ~/.local/bin/{tuicr,prdesk}
-# Or from the sibling pr-tui repository: task prdesk:install
+task install                        # ~/.local/bin/tuicr
 # Custom destination: task install INSTALL_DIR="$HOME/bin"
-prdesk                              # dashboard
+tuicr inbox                         # dashboard
 tuicr pr https://github.com/OWNER/REPO/pull/123
 ```
 
