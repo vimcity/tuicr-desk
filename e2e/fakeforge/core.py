@@ -127,7 +127,11 @@ class Fake:
         if (
             hold
             and os.path.exists(os.path.join(hold, "gate"))
-            and rel in ("files.json", "commits.json", "pr_diff.patch")
+            and (
+                rel == "blob_texts"
+                if os.environ.get("E2E_HOLD_CONTEXT")
+                else rel in ("files.json", "commits.json", "pr_diff.patch")
+            )
         ):
             self.record("HELD " + rel)
             for _ in range(600):

@@ -1230,7 +1230,6 @@ fn should_not_ask_the_forge_for_a_commit_message_line_count() {
     let details = test_pr_details(424314, "line counts");
     let patch = crate::forge::github::gh::tests_fixture::SIMPLE_PATCH;
     let backend = FakeForgeBackend::open_pr_details(details.clone(), patch.to_string());
-    let requests = backend.line_count_requests.clone();
     let opened = crate::forge::pr_open::prepare_open_pr(
         details.clone(),
         structured_patch(patch),
@@ -1251,9 +1250,13 @@ fn should_not_ask_the_forge_for_a_commit_message_line_count() {
     // then line counts are looked up for the real files only
     let message_path = app.diff_files[0].display_path().clone();
     assert!(app.diff_files[0].is_commit_message);
-    let requests = requests.lock().unwrap();
+    let requests: Vec<_> = app
+        .file_line_count_indices()
+        .into_iter()
+        .map(|index| app.diff_files[index].display_path())
+        .collect();
     assert!(!requests.is_empty());
-    assert!(!requests.contains(&message_path));
+    assert!(!requests.contains(&&message_path));
 }
 
 #[test]
@@ -5199,4 +5202,40 @@ fn failed_queue_refresh_keeps_the_queue_and_surfaces_the_error() {
     app.poll_pr_load_events();
     assert_eq!(app.pr_tab.view(), before.view());
     assert!(app.message.as_ref().unwrap().content.contains("offline"));
+}
+
+#[test]
+fn should_apply_optional_line_counts_without_retrying_missing_files() {
+    let mut app = build_app();
+    app.diff_source = DiffSource::PullRequest(Box::new(PullRequestDiffSource::from_details(
+        &test_pr_details(1, "counts"),
+    )));
+    app.pr_file_line_counts_requested = true;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pr_file_line_counts_rx = Some((Instant::now(), rx));
+    tx.send(vec![(0, Some(12)), (1, None)]).unwrap();
+    assert!(app.poll_pr_file_line_counts());
+    assert_eq!(app.file_line_count_cache.get(&0), Some(&12));
+    assert!(!app.file_line_count_cache.contains_key(&1));
+    app.rebuild_annotations();
+    assert!(app.pr_file_line_counts_rx.is_none());
+    assert!(app.pr_file_line_counts_requested);
+}
+
+#[test]
+fn should_stop_waiting_for_optional_counts_and_discard_invalidated_results() {
+    let mut app = build_app();
+    app.pr_file_line_counts_requested = true;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pr_file_line_counts_rx = Some((Instant::now() - Duration::from_secs(16), rx));
+    assert!(app.poll_pr_file_line_counts());
+    assert!(tx.send(vec![(0, Some(999))]).is_err());
+    assert!(app.pr_file_line_counts_requested);
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pr_file_line_counts_rx = Some((Instant::now(), rx));
+    app.clear_expanded_gaps();
+    assert!(tx.send(vec![(0, Some(999))]).is_err());
+    assert!(!app.pr_file_line_counts_requested);
+    assert!(app.file_line_count_cache.is_empty());
 }

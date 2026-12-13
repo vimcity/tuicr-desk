@@ -405,7 +405,8 @@ impl App {
     /// submit) is in flight. Used by the main loop to keep redrawing so
     /// spinners animate and results land without waiting for input.
     pub fn has_pending_pr_work(&self) -> bool {
-        self.pr_load_rx.is_some()
+        self.pr_file_line_counts_rx.is_some()
+            || self.pr_load_rx.is_some()
             || self.pr_open_rx.is_some()
             || self.pr_reload_rx.is_some()
             || self.pr_range_reload_rx.is_some()

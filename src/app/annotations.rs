@@ -6,26 +6,21 @@ impl App {
         if !self.eof_gap_enabled() || self.file_line_count_cache.contains_key(&file_idx) {
             return;
         }
+        if matches!(self.diff_source, DiffSource::PullRequest(_)) {
+            self.populate_file_line_count_cache();
+            return;
+        }
         if let Some(file) = self.diff_files.get(file_idx) {
             let old_path = file.old_path.clone();
             let new_path = file.new_path.clone();
             let status = file.status;
 
-            let count = if let (DiffSource::PullRequest(pr), Some(backend)) =
-                (&self.diff_source, self.forge_backend.as_ref())
-            {
-                let provider =
-                    ForgeContextProvider::for_pr(backend.as_ref(), &pr.key, pr.base_sha.clone());
-                provider
-                    .file_line_count(old_path.as_ref(), new_path.as_ref(), status)
-                    .ok()
-            } else {
-                let path = new_path.or(old_path).unwrap_or_default();
-                let ref_commit = self.ref_commit().map(|s| s.to_string());
-                self.vcs
-                    .file_line_count(&path, status, ref_commit.as_deref())
-                    .ok()
-            };
+            let path = new_path.or(old_path).unwrap_or_default();
+            let ref_commit = self.ref_commit().map(|s| s.to_string());
+            let count = self
+                .vcs
+                .file_line_count(&path, status, ref_commit.as_deref())
+                .ok();
 
             if let Some(c) = count {
                 self.file_line_count_cache.insert(file_idx, c);
@@ -33,14 +28,54 @@ impl App {
         }
     }
 
-    /// Populate the file line count cache for all eligible files.
-    /// Only enabled for diff sources where the worktree/index is the correct snapshot.
+    /// Read local counts synchronously; schedule optional PR counts without blocking input.
     pub(in crate::app) fn populate_file_line_count_cache(&mut self) {
+        if matches!(self.diff_source, DiffSource::PullRequest(_))
+            && (self.pr_file_line_counts_requested || self.forge_backend.is_none())
+        {
+            return;
+        }
         self.file_line_count_cache.clear();
         if !self.eof_gap_enabled() {
             return;
         }
-        let eligible: Vec<usize> = (0..self.diff_files.len())
+        let eligible = self.file_line_count_indices();
+        if let (DiffSource::PullRequest(pr), Some(backend)) =
+            (&self.diff_source, self.forge_backend.as_ref())
+        {
+            let pr = pr.clone();
+            let local_checkout = backend.local_checkout_path();
+            let options = self.forge_backend_options;
+            let files: Vec<_> = eligible
+                .iter()
+                .map(|&file_idx| {
+                    let file = &self.diff_files[file_idx];
+                    (file.old_path.clone(), file.new_path.clone(), file.status)
+                })
+                .collect();
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.pr_file_line_counts_requested = true;
+            self.pr_file_line_counts_rx = Some((Instant::now(), rx));
+            std::thread::spawn(move || {
+                let backend = create_forge_backend(&pr.key.repository, local_checkout, options);
+                let provider =
+                    ForgeContextProvider::for_pr(backend.as_ref(), &pr.key, pr.base_sha.clone());
+                let files: Vec<_> = files
+                    .iter()
+                    .map(|(old, new, status)| (old.as_ref(), new.as_ref(), *status))
+                    .collect();
+                let counts = provider.file_line_counts(&files);
+                let _ = tx.send(eligible.into_iter().zip(counts).collect());
+            });
+        } else {
+            for file_idx in eligible {
+                self.ensure_file_line_count_cached(file_idx);
+            }
+        }
+    }
+
+    pub(in crate::app) fn file_line_count_indices(&self) -> Vec<usize> {
+        (0..self.diff_files.len())
             .filter(|&file_idx| {
                 let file = &self.diff_files[file_idx];
                 // A commit message is synthetic: no revision holds a file by
@@ -50,32 +85,44 @@ impl App {
                     && !file.hunks.is_empty()
                     && file.status != FileStatus::Deleted
             })
-            .collect();
-        if let (DiffSource::PullRequest(pr), Some(backend)) =
-            (&self.diff_source, self.forge_backend.as_ref())
-        {
-            // One batched read: a PR can touch hundreds of files, and reading
-            // them one at a time held up the first frame.
-            let provider =
-                ForgeContextProvider::for_pr(backend.as_ref(), &pr.key, pr.base_sha.clone());
-            let files: Vec<_> = eligible
-                .iter()
-                .map(|&file_idx| {
-                    let file = &self.diff_files[file_idx];
-                    (file.old_path.as_ref(), file.new_path.as_ref(), file.status)
-                })
-                .collect();
-            let counts = provider.file_line_counts(&files);
-            for (file_idx, count) in eligible.into_iter().zip(counts) {
-                if let Some(count) = count {
-                    self.file_line_count_cache.insert(file_idx, count);
-                }
+            .collect()
+    }
+
+    pub(in crate::app) fn invalidate_file_line_counts(&mut self) {
+        self.file_line_count_cache.clear();
+        // Dropping the receiver prevents results for old file indices/revisions from landing.
+        self.pr_file_line_counts_rx = None;
+        self.pr_file_line_counts_requested = false;
+    }
+
+    pub fn poll_pr_file_line_counts(&mut self) -> bool {
+        let Some((started_at, rx)) = self.pr_file_line_counts_rx.as_ref() else {
+            return false;
+        };
+        let counts = match rx.try_recv() {
+            Ok(counts) => counts,
+            Err(std::sync::mpsc::TryRecvError::Empty)
+                if started_at.elapsed() < Duration::from_secs(15) =>
+            {
+                return false;
             }
-        } else {
-            for file_idx in eligible {
-                self.ensure_file_line_count_cached(file_idx);
+            Err(_) => {
+                self.pr_file_line_counts_rx = None;
+                return true;
             }
+        };
+        self.pr_file_line_counts_rx = None;
+        let anchor = self.capture_pr_cursor_anchor();
+        self.file_line_count_cache.extend(
+            counts
+                .into_iter()
+                .filter_map(|(index, count)| count.map(|count| (index, count))),
+        );
+        self.rebuild_annotations();
+        if let Some(anchor) = anchor {
+            self.restore_pr_cursor_to_anchor(&anchor);
         }
+        true
     }
 
     /// Rebuild the line annotations cache. Call this when:

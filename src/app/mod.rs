@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+type FileLineCounts = Vec<(usize, Option<u32>)>;
+
 use chrono::Utc;
 use ratatui::style::Color;
 
@@ -1637,6 +1639,9 @@ pub struct App {
     pub expanded_bottom: HashMap<GapId, Vec<DiffLine>>,
     /// Cached file line counts (keyed by file_idx) to avoid repeated disk reads
     pub file_line_count_cache: HashMap<usize, u32>,
+    pub(in crate::app) pr_file_line_counts_requested: bool,
+    pub(in crate::app) pr_file_line_counts_rx:
+        Option<(Instant, std::sync::mpsc::Receiver<FileLineCounts>)>,
     /// Cached annotations describing what each rendered line represents
     pub line_annotations: Vec<AnnotatedLine>,
     /// Hunks `color_visible_hunks` already visited, as `(file_idx, hunk_idx)`

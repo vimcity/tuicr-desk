@@ -691,6 +691,8 @@ impl App {
             expanded_top: HashMap::new(),
             expanded_bottom: HashMap::new(),
             file_line_count_cache: HashMap::new(),
+            pr_file_line_counts_requested: false,
+            pr_file_line_counts_rx: None,
             line_annotations: Vec::new(),
             colored_hunks: HashSet::new(),
             word_diff_ranges: HashMap::new(),

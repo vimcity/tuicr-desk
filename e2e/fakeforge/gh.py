@@ -206,6 +206,7 @@ def graphql(f: Fake, fields: dict[str, str]) -> None:
         }
         f.out(json.dumps({"data": {"repository": repo}}) + "\n")
     if "object(expression" in q:
+        f._hold("blob_texts")
         repo = {}
         for k, v in fields.items():
             m = re.fullmatch(r"e(\d+)", k)

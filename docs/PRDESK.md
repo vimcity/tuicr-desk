@@ -84,6 +84,8 @@ into your existing tuicr config, rather than overwriting it.
    syntax colors. Link destinations remain visible, and images display their
    alt text and URL without fetching them. Raw source stays in comment editors.
    GFM table layout, interactive HTML and image rendering are not implemented.
+   Optional full-file line counts load in the background, so a slow context
+   request cannot freeze scrolling or commit selection.
    Its split/unified diffs, context controls, line/range/file/summary comments,
    pending reviews, approve/request-changes and revision-scoped draft/progress
    persistence remain the review engine. Remote read-only comment bodies —

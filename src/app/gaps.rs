@@ -391,7 +391,7 @@ impl App {
     pub fn clear_expanded_gaps(&mut self) {
         self.expanded_top.clear();
         self.expanded_bottom.clear();
-        self.file_line_count_cache.clear();
+        self.invalidate_file_line_counts();
     }
 
     pub(crate) fn eof_gap_enabled(&self) -> bool {

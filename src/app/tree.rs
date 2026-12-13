@@ -140,7 +140,7 @@ impl App {
     pub(in crate::app) fn sort_files_by_directory(&mut self, reset_position: bool) {
         use std::collections::BTreeMap;
 
-        self.file_line_count_cache.clear();
+        self.invalidate_file_line_counts();
 
         let current_path = if !reset_position {
             self.current_file_path().cloned()

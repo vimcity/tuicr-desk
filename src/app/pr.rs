@@ -206,7 +206,7 @@ impl App {
     /// land back here after `:e` rebuilds the diff. Returns `None` when
     /// the cursor isn't on a diff line (e.g., it's on a header / comment
     /// / hunk header / expander).
-    fn capture_pr_cursor_anchor(&self) -> Option<PrCursorAnchor> {
+    pub(in crate::app) fn capture_pr_cursor_anchor(&self) -> Option<PrCursorAnchor> {
         let annotation = self.line_annotations.get(self.diff_state.cursor_line)?;
         let (file_idx, old_lineno, new_lineno) = match annotation {
             AnnotatedLine::DiffLine {
@@ -244,7 +244,7 @@ impl App {
     /// exact `(path, new_lineno)` if it still exists, else the same
     /// `(path, old_lineno)` on the LEFT side, else the file's first
     /// annotation, else stay at line 0.
-    fn restore_pr_cursor_to_anchor(&mut self, anchor: &PrCursorAnchor) {
+    pub(in crate::app) fn restore_pr_cursor_to_anchor(&mut self, anchor: &PrCursorAnchor) {
         let mut best: Option<usize> = None;
         let mut file_first: Option<usize> = None;
         for (idx, ann) in self.line_annotations.iter().enumerate() {
