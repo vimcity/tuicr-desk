@@ -188,6 +188,47 @@ fn should_drop_the_count_for_actions_that_ignore_it() {
 }
 
 #[test]
+fn half_page_down_pages_the_focused_file_list_and_leaves_the_diff_alone() {
+    // Ctrl-D used to fall through to the diff no matter which panel held focus.
+    // With the file tree focused it must page the tree, not the diff.
+    let mut app = three_files();
+    app.focused_panel = FocusedPanel::FileList;
+    app.file_list_state.viewport_height = 4;
+    let diff_before = app.diff_state.cursor_line;
+
+    dispatch_action(&mut app, Action::HalfPageDown);
+
+    // Half of a 4-row viewport steps the selection two files down…
+    assert_eq!(app.file_list_state.selected(), 2);
+    // …and the diff stays put.
+    assert_eq!(app.diff_state.cursor_line, diff_before);
+}
+
+#[test]
+fn half_page_up_pages_the_focused_file_list_back() {
+    let mut app = three_files();
+    app.focused_panel = FocusedPanel::FileList;
+    app.file_list_state.viewport_height = 4;
+    app.file_list_state.select(2);
+
+    dispatch_action(&mut app, Action::HalfPageUp);
+
+    assert_eq!(app.file_list_state.selected(), 0);
+}
+
+#[test]
+fn page_down_still_pages_the_diff_when_it_is_focused() {
+    // Control: the diff keeps its existing Ctrl-D behavior.
+    let mut app = three_files();
+    app.focused_panel = FocusedPanel::Diff;
+    let start = app.diff_state.cursor_line;
+
+    dispatch_action(&mut app, Action::HalfPageDown);
+
+    assert_ne!(app.diff_state.cursor_line, start);
+}
+
+#[test]
 fn should_quit_a_clean_session() {
     let mut app = three_files();
 

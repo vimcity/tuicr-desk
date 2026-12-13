@@ -1904,6 +1904,16 @@ fn handle_pr_filter_action(app: &mut App, action: Action) {
 }
 
 /// Handle actions when inline commit selector panel is focused
+/// Rows a page motion (Ctrl-D/U half, Ctrl-F/B full) advances in a list pane.
+fn commit_page_step(viewport_height: usize, action: Action) -> usize {
+    let rows = if matches!(action, Action::PageDown | Action::PageUp) {
+        viewport_height
+    } else {
+        viewport_height / 2
+    };
+    rows.max(1)
+}
+
 pub fn handle_commit_selector_action(app: &mut App, action: Action) {
     match action {
         // `j`/`k` track screen direction: in ascending (oldest-first) order the
@@ -1921,6 +1931,28 @@ pub fn handle_commit_selector_action(app: &mut App, action: Action) {
                 app.commit_select_down();
             } else {
                 app.commit_select_up();
+            }
+        }
+        // Ctrl-D/U and Ctrl-F/B page the commit list itself (screen direction,
+        // same reversal as j/k) instead of falling through to the diff.
+        Action::HalfPageDown | Action::PageDown => {
+            let step = commit_page_step(app.commit_list_viewport_height, action);
+            for _ in 0..step {
+                if app.commits_ascending() {
+                    app.commit_select_up();
+                } else {
+                    app.commit_select_down();
+                }
+            }
+        }
+        Action::HalfPageUp | Action::PageUp => {
+            let step = commit_page_step(app.commit_list_viewport_height, action);
+            for _ in 0..step {
+                if app.commits_ascending() {
+                    app.commit_select_down();
+                } else {
+                    app.commit_select_up();
+                }
             }
         }
         // Space toggles + auto-advances so repeated presses sweep a contiguous
@@ -2030,6 +2062,18 @@ pub fn handle_file_list_action(app: &mut App, action: Action) {
         Action::ScrollRight(n) => app.file_list_state.scroll_right(n),
         Action::MouseScrollDown(n) => app.file_list_viewport_scroll_down(n),
         Action::MouseScrollUp(n) => app.file_list_viewport_scroll_up(n),
+        // Page motions move this panel's own selection and let the list follow
+        // it (the same primitives `j`/`k` use). They must not fall through to
+        // the shared handler, which pages the diff — that is what made Ctrl-D
+        // scroll the diff while the file tree was focused.
+        Action::HalfPageDown => {
+            app.file_list_down((app.file_list_state.viewport_height / 2).max(1));
+        }
+        Action::PageDown => app.file_list_down(app.file_list_state.viewport_height.max(1)),
+        Action::HalfPageUp => {
+            app.file_list_up((app.file_list_state.viewport_height / 2).max(1));
+        }
+        Action::PageUp => app.file_list_up(app.file_list_state.viewport_height.max(1)),
         Action::Select | Action::ToggleExpand => {
             if let Some(item) = app.get_selected_tree_item() {
                 match item {
@@ -2155,6 +2199,21 @@ pub fn handle_comment_navigator_action(app: &mut App, action: Action) {
         Action::ScrollRight(n) => app.comment_navigator_state.scroll_right(n),
         Action::MouseScrollDown(n) => app.comment_navigator_viewport_scroll_down(n),
         Action::MouseScrollUp(n) => app.comment_navigator_viewport_scroll_up(n),
+        // Page motions scroll this panel only. Unlike `j`/`k` they deliberately
+        // skip the auto-follow into the diff, so Ctrl-D while reading comments
+        // fast-scrolls the comment list without yanking the diff around.
+        Action::HalfPageDown => {
+            app.comment_navigator_down((app.comment_navigator_state.viewport_height / 2).max(1));
+        }
+        Action::PageDown => {
+            app.comment_navigator_down(app.comment_navigator_state.viewport_height.max(1));
+        }
+        Action::HalfPageUp => {
+            app.comment_navigator_up((app.comment_navigator_state.viewport_height / 2).max(1));
+        }
+        Action::PageUp => {
+            app.comment_navigator_up(app.comment_navigator_state.viewport_height.max(1));
+        }
         Action::Select => {
             app.jump_to_selected_comment();
         }
