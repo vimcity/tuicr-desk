@@ -72,8 +72,9 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
             .add_modifier(Modifier::BOLD),
     );
 
-    // Right-cluster: source/context chunks, bullet-separated. PR mode leads
-    // with a `PR Mode` tag; otherwise we show `<vcs>:<branch> · <source>`.
+    // Title cluster: source/context chunks, bullet-separated, sitting right
+    // after the brand so the review identity reads as one title. PR mode leads
+    // with a `PR Mode` tag; otherwise we show `<vcs>:<branch>`.
     let mut chunks: Vec<String> = Vec::new();
     if in_pr_mode {
         chunks.push("PR Mode".to_string());
@@ -111,12 +112,9 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
             app.diff_files.len()
         ));
     }
-    let source_text = if chunks.is_empty() {
-        String::new()
-    } else {
-        format!(" {} ", chunks.join(" \u{00b7} "))
-    };
-    let source_width = source_text.width();
+    let source_text = chunks.join(" \u{00b7} ");
+    let sep_width = if source_text.is_empty() { 0 } else { 3 }; // " · "
+    let source_width = source_text.width() + sep_width;
     let source_style = if in_pr_mode {
         Style::default()
             .fg(theme.border_focused)
@@ -162,8 +160,8 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
     let brand_width = brand.content.width();
 
     // When the diff is the only pane it has no frame/title row, so fold the
-    // current file name (left, after the brand) and its diff stats (right,
-    // after the source cluster) into this single header line.
+    // current file name (left, after the title) and its diff stats (right)
+    // into this single header line.
     let sole = app.is_diff_sole_pane();
     let (stat_spans, stat_width): (Vec<Span>, usize) = if sole {
         let line = crate::ui::diff_view::diff_stat_title(app);
@@ -173,7 +171,7 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
         (Vec::new(), 0)
     };
 
-    let right_width = source_width + stat_width + update_width;
+    let right_width = stat_width + update_width;
 
     let (file_span, file_width) = if sole {
         let label = if app.is_cursor_in_overview() || app.current_file_path().is_none() {
@@ -185,7 +183,7 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
         };
         // Leave a two-column minimum gap between the file name and the right
         // cluster; truncate the path (keeping the basename) to whatever fits.
-        let avail = total_width.saturating_sub(brand_width + right_width + 2);
+        let avail = total_width.saturating_sub(brand_width + source_width + right_width + 2);
         let label = crate::ui::diff_view::truncate_path_smart(&label, avail);
         let text = format!(" {label} ");
         let width = text.width();
@@ -202,14 +200,18 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
         (None, 0)
     };
 
-    let pad_width = total_width.saturating_sub(brand_width + file_width + right_width);
+    let pad_width =
+        total_width.saturating_sub(brand_width + source_width + file_width + right_width);
 
     let mut spans = vec![brand];
+    if sep_width > 0 {
+        spans.push(Span::raw(" \u{00b7} "));
+        spans.push(source_span);
+    }
     if let Some(file_span) = file_span {
         spans.push(file_span);
     }
     spans.push(Span::raw(" ".repeat(pad_width)));
-    spans.push(source_span);
     spans.extend(stat_spans);
     if update_width > 0 {
         spans.push(update_span);
@@ -283,14 +285,9 @@ fn header_source_chunk(app: &App) -> Option<String> {
                 pr.title.clone()
             };
             let mut s = if app.pr_info.is_some() {
-                let host = &pr.key.repository.host;
-                let host_suffix =
-                    if crate::slug::default_host(pr.key.repository.kind) == Some(host.as_str()) {
-                        String::new()
-                    } else {
-                        format!(" · {host}")
-                    };
-                format!("{slug}#{}{host_suffix}", pr.key.number)
+                // `display_name` already carries the host for non-default
+                // forges, so no separate host suffix is needed.
+                format!("{slug}#{}", pr.key.number)
             } else {
                 format!("{slug}#{} · {trimmed_title}", pr.key.number)
             };
@@ -981,8 +978,8 @@ mod header_snapshot_tests {
         let app = build_pr_app(pr_source(false, false));
         // when
         let buffer = draw_header(&app);
-        // then — brand on the left, then bullet-separated PR Mode tag,
-        // slug#number, and title in the right cluster.
+        // then — brand on the left, then the bullet-separated PR Mode tag,
+        // slug#number, and title in the title cluster next to the brand.
         let line = row_text(&buffer, 0);
         assert!(line.contains("tuicr"), "got: {line:?}");
         assert!(line.contains("PR Mode"), "got: {line:?}");

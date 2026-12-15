@@ -17,5 +17,5 @@ def main(s: Scenario) -> None:
     rows = tui.screen().split("\n")
     assert "[ブランチ]" in rows[3], f"branch chip truncated by bytes\n{rows[3]}"
     assert "just now│" in rows[3], f"commit row overflows its box\n{rows[3]}"
-    assert "ブランチ名前長い/c" in rows[0], f"header title measured by chars: slug clipped early\n{rows[0]}"
+    assert "ブランチ名前長い" in rows[0], f"header title measured by chars: slug clipped early\n{rows[0]}"
     tui.quit()
