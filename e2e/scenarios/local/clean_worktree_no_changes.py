@@ -23,7 +23,7 @@ def main(s: Scenario) -> None:
     tui.expect("settle the work tree")
     tui.quit()
     inline = s.start("-r", "HEAD~2..HEAD", "-w", cwd=repo)
-    inline.wait_for("Files ·").expect(r"Unstaged changes.*\(no changes\)")
+    inline.wait_for("Files ·").keys(";s").wait_for(r"┌ Commits").expect(r"Unstaged changes.*\(no changes\)")
     inline.expect(r"Staged changes.*\(no changes\)")
     inline.keys(";k", "k", "k", "k", "k", "Enter").wait_for("No staged changes")
     inline.cmd("commits").wait_for("settle the work tree")

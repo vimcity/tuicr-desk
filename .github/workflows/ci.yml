@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, prdesk]
+    branches: [main]
   pull_request:
-    branches: [main, prdesk]
+    branches: [main]
 
 env:
   CARGO_TERM_COLOR: always

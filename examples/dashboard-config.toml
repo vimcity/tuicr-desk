@@ -7,3 +7,4 @@ show_file_list = true
 show_pr_comments = true
 show_pr_checks = true
 editor = "nvim"
+show_commits = false

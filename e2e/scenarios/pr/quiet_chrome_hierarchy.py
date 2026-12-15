@@ -7,7 +7,7 @@ from e2e import Scenario, scenario
 def main(s: Scenario) -> None:
     tui = s.start("inbox", "--refresh-seconds", "0", cols=160, rows=42)
     tui.wait_for("3 shown")
-    assert "Prdesk" in tui.screen().splitlines()[0], "padding belongs around text, not in empty chrome rows"
+    assert "tuicr" in tui.screen().splitlines()[0], "padding belongs around text, not in empty chrome rows"
     assert "3 shown / 3 loaded" not in tui.screen(), "equal loaded/shown counts repeat the same information"
     tui.check(r"! ✓", "rows carry the review/checks status glyphs")
     tui.check(r"1●", "rows carry the open-thread marker")

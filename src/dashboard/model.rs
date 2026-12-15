@@ -56,7 +56,12 @@ impl Scope {
                 } else {
                     org.map(|o| format!(" org:{o}")).unwrap_or_default()
                 };
-                format!("is:pr {q}{org_suffix}")
+                let repo_suffix = if self == Self::Repo {
+                    String::new()
+                } else {
+                    repo.map(|r| format!(" repo:{r}")).unwrap_or_default()
+                };
+                format!("is:pr {q}{org_suffix}{repo_suffix}")
             })
             .collect()
     }

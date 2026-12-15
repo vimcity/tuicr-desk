@@ -8,6 +8,7 @@ from e2e import Scenario, pr_comment, scenario
 @scenario
 def main(s: Scenario) -> None:
     tui = s.pr_open("subset_only_file")
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.keys(";k").keys("Enter")  # narrow to the newest commit (2222222)
     tui.wait_for(r"Commit Message \(2222222\)").wait_for(r"greet\.rs")
     tui.keys(";l").settle()

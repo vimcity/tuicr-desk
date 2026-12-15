@@ -43,7 +43,7 @@ inbox, including GitHub Enterprise with `--host`. It combines authored/requested
 commented PRs with rich metadata, search, pagination, thread replies/resolution
 and confirmed PR lifecycle actions. `Enter` opens the existing PR reviewer;
 quitting it returns to the preserved global dashboard. No checkout is required.
-See [PRDESK.md](PRDESK.md) for complete behaviour and limits.
+See [DASHBOARD.md](DASHBOARD.md) for complete behaviour and limits.
 
 ## Return to the PR queue
 

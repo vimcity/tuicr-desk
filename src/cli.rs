@@ -204,6 +204,9 @@ struct InboxCommand {
 
 #[derive(Args, Debug, Clone)]
 pub struct InboxOptions {
+    /// Bare launch uses the checkout as a filter; explicit inbox stays global.
+    #[arg(skip)]
+    pub repo_scoped: bool,
     /// GitHub hostname (defaults to GH_HOST, then github.com).
     #[arg(long, default_value_t = inbox_host(), value_parser = parse_inbox_host)]
     pub host: String,
@@ -536,6 +539,7 @@ impl From<Cli> for CliArgs {
                 // point is the cross-repo inbox, not the local diff.
                 if !cli.tui_options.has_review_intent() {
                     inbox_command = Some(InboxOptions {
+                        repo_scoped: true,
                         host: inbox_host(),
                         org: None,
                         query: None,
@@ -869,7 +873,7 @@ mod tests {
         assert!(
             bare.inbox_command
                 .as_ref()
-                .is_some_and(|o| o.refresh_seconds == 120)
+                .is_some_and(|o| o.refresh_seconds == 120 && o.repo_scoped)
         );
         for args in [
             vec!["tuicr", "tui"],
@@ -896,7 +900,7 @@ mod tests {
             );
         }
         let inbox = parse_for_test(&["tuicr", "inbox"]).expect("parse should succeed");
-        assert!(inbox.inbox_command.is_some());
+        assert!(inbox.inbox_command.is_some_and(|o| !o.repo_scoped));
     }
 
     #[test]

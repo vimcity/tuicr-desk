@@ -143,7 +143,11 @@ impl Dashboard {
             return;
         }
         let scope = self.scope;
-        let repo = self.repo.as_ref().map(|r| r.slug());
+        let repo = self
+            .repo
+            .as_ref()
+            .filter(|_| self.options.repo_scoped || scope == Scope::Repo)
+            .map(|r| r.slug());
         let sources = if replace {
             scope
                 .queries(self.options.org.as_deref(), &self.search, repo.as_deref())
@@ -191,7 +195,16 @@ impl Dashboard {
                         }
                         let queue = self.queues.entry(scope).or_default();
                         match result {
-                            Ok(batch) => {
+                            Ok(mut batch) => {
+                                if let Some(repo) =
+                                    self.repo.as_ref().filter(|_| self.options.repo_scoped)
+                                {
+                                    // GitHub treats multiple repo: search terms as a union.
+                                    let slug = repo.slug();
+                                    batch.rows.retain(|row| {
+                                        row.repository.name_with_owner.eq_ignore_ascii_case(&slug)
+                                    });
+                                }
                                 queue.apply(batch, replace);
                                 cache::persist(self);
                             }

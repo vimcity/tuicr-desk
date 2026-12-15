@@ -147,7 +147,7 @@ def fixture_name(rel: str) -> str:
 
 def graphql(f: Fake, fields: dict[str, str]) -> None:
     q = fields.get("query", "")
-    if "PrdeskThreadState" in q:
+    if "TuicrThreadState" in q:
         state = f.state_json("inbox-thread-state.json", {})
         f.out(
             {
@@ -162,7 +162,7 @@ def graphql(f: Fake, fields: dict[str, str]) -> None:
                 }
             }
         )
-    if "PrdeskThreadWrite" in q:
+    if "TuicrThreadWrite" in q:
         state = f.state_json("inbox-thread-state.json", {})
         if "addPullRequestReviewThreadReply" in q:
             state["reply"] = fields["body"]
@@ -173,7 +173,7 @@ def graphql(f: Fake, fields: dict[str, str]) -> None:
             result = {"resolveReviewThread" if resolve else "unresolveReviewThread": {"thread": {"id": fields["id"]}}}
         f.save_state("inbox-thread-state.json", state)
         f.out({"data": result})
-    if "PrdeskInbox" in q:
+    if "TuicrInbox" in q:
         if os.environ.get("E2E_INBOX_FAIL_FILE") and os.path.exists(os.environ["E2E_INBOX_FAIL_FILE"]):
             f.fail("simulated inbox request failure")
         rows = f.load_json("inbox.json")

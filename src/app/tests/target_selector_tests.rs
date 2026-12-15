@@ -861,6 +861,8 @@ fn write_corrupt_session_file(session: &ReviewSession) {
 fn should_populate_inline_selector_when_pr_has_multiple_commits() {
     // given a PR open path where the forge returns 3 commits
     let mut app = build_app();
+    app.apply_show_commits_config(true);
+    app.show_commit_selector = true;
     app.forge_repository = Some(ForgeRepository::github("github.com", "agavra", "tuicr"));
     app.pr_tab = PullRequestsTab::new(app.forge_repository.clone());
     app.pr_tab.start_initial_load();
@@ -3986,6 +3988,8 @@ fn should_keep_known_commits_when_a_base_change_arrives_with_an_unknown_list() {
     let _reviews = TestReviewsDir::new();
     // given a narrowed PR with cached state tied to the old selection
     let (mut app, details, _) = open_narrowed_pr();
+    app.apply_show_commits_config(true);
+    app.show_commit_selector = true;
     let old_oids: Vec<_> = app.pr_commits.iter().map(|c| c.oid.clone()).collect();
     app.session.commit_selection_range = app.commit_selection_range;
     app.saved_inline_selection = app.commit_selection_range;

@@ -10,6 +10,7 @@ def main(s: Scenario) -> None:
     variant = s.dir / "variant"
     variant.write_text("threads_and_commits\n")
     tui = s.pr_open(env={"E2E_VARIANT_FILE": str(variant)})
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.keys(";k").keys("j", "Enter")  # narrow to bbbbbbb
     tui.wait_for(r"Commit Message \(bbbbbbb\)")
     tui.keys(")").wait_for(r"Commit Message \(aaaaaaa\)")

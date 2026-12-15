@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers explicit Prdesk queue refresh: :prs! and R fetch fresh rows while preserving filter and selected PR.
+# Covers explicit tuicr queue refresh: :prs! and R fetch fresh rows while preserving filter and selected PR.
 from e2e import Scenario, Tui, repos, scenario
 
 

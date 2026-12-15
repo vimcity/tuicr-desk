@@ -20,7 +20,7 @@ tasks:
       - install -m 755 target/release/tuicr "{{.INSTALL_DIR}}/tuicr"
 
   run:
-    desc: Build and open the Prdesk dashboard (pass options after --)
+    desc: Build and open the tuicr dashboard (pass options after --)
     interactive: true
     deps: [build]
     cmds:

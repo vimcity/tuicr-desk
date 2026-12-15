@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk replacement: confirmation, pinned target, fresh-head refusal and guarded merge/update payloads.
+# Covers tuicr replacement: confirmation, pinned target, fresh-head refusal and guarded merge/update payloads.
 from e2e.tui import Call
 
 from e2e import Scenario, scenario

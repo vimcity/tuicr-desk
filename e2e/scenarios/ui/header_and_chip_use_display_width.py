@@ -13,6 +13,7 @@ def main(s: Scenario) -> None:
     repos.git(r, "checkout", "-q", "機能/日本語ブランチ名前長い")
     repos.git(r, "branch", "ブランチ", "HEAD~1")
     tui = s.start("-r", "HEAD~2..HEAD", cwd=r, cols=100)
+    tui.wait_for("Files ·").keys(";s").wait_for(r"┌ Commits")
     tui.wait_for("Commits").settle(0.4)
     rows = tui.screen().split("\n")
     assert "[ブランチ]" in rows[3], f"branch chip truncated by bytes\n{rows[3]}"

@@ -14,7 +14,7 @@ def main(s: Scenario) -> None:
     mark = tui.forge_mark()
     tui.keys("5").wait_for("repo:octo/demo")
     calls = tui.forge_calls(
-        where=lambda c: isinstance(c.get("body"), dict) and "PrdeskInbox" in c["body"].get("query", ""),
+        where=lambda c: isinstance(c.get("body"), dict) and "TuicrInbox" in c["body"].get("query", ""),
         since=mark,
     )
     queries = [v for c in calls for k, v in c["body"]["variables"].items() if k.startswith("q")]

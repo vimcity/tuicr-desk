@@ -25,5 +25,7 @@ def main(s: Scenario) -> None:
     # multi-commit range on the 3-commit repo
     repo = repos.git_repo(s.dir / "repo")
     tui = s.start("-r", "HEAD~2..HEAD", cwd=repo)
-    tui.wait_for("Files · 0/8").expect("fix: greeting").expect("feat: touch every file kind").reject(r"\bbase\b")
+    tui.wait_for("Files · 0/8").keys(";s").wait_for(r"┌ Commits").expect("fix: greeting").expect(
+        "feat: touch every file kind"
+    ).reject(r"\bbase\b")
     tui.keys(":q!", "Enter").wait_exit()

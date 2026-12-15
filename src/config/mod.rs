@@ -267,7 +267,7 @@ pub struct AppConfig {
     /// `"unresolved"` (the default), `"all"` or `"hide"`.
     pub pr_comments_visibility: Option<String>,
     /// Whether the inline commit selector pane is visible on startup for
-    /// multi-commit reviews. Defaults to true; toggle at runtime with
+    /// multi-commit reviews. Defaults to false; toggle at runtime with
     /// `<leader>s` or `:set commits!`.
     pub show_commits: Option<bool>,
     /// Whether files already marked reviewed appear in the file tree and the

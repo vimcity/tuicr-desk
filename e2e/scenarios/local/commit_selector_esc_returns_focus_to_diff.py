@@ -8,6 +8,7 @@ from e2e import Scenario, scenario
 @scenario
 def main(s: Scenario) -> None:
     tui = s.open().wait_for("Files · 0/8")  # -r HEAD~2..HEAD, focus on the diff
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.keys(";k").settle()  # focus the commit selector
     tui.keys("Escape").settle()  # alone: Escape followed at once by Space reads as Alt-Space
     tui.keys("Space", "?").wait_for(r"Help \(j/k scroll")  # help open: Space was handled

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk queue continuity: :prs returns to the filtered, selected queue without fetching it again.
+# Covers tuicr queue continuity: :prs returns to the filtered, selected queue without fetching it again.
 from e2e import Scenario, repos, scenario
 
 

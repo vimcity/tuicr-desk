@@ -917,6 +917,8 @@ fn should_restore_the_working_tree_rows_when_resuming_a_range_with_working_tree(
     // given — a saved `-r -w` review; the range holds only real commits
     let _reviews = TestReviewsDir::new();
     let (mut app, _) = build_app(vec![commit("bbb"), commit("aaa")]);
+    app.apply_show_commits_config(true);
+    app.show_commit_selector = true;
     let mut saved = range_session(&["aaa", "bbb"], Some("main"));
     saved.diff_source = SessionDiffSource::StagedUnstagedAndCommits;
     stage_session(&mut app, saved);

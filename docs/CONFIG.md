@@ -16,7 +16,7 @@ Local themes live in the sibling `themes/` directory:
 
 Unknown keys are ignored with a startup warning.
 
-A Frappé review preset is available in [`examples/prdesk-config.toml`](../examples/prdesk-config.toml). Merge its settings into your config rather than replacing existing preferences. See the [local styling experiment](PRDESK.md).
+A Frappé review preset is available in [`examples/dashboard-config.toml`](../examples/dashboard-config.toml). Merge its settings into your config rather than replacing existing preferences. See the [local styling experiment](DASHBOARD.md).
 
 ## Full example
 
@@ -39,7 +39,7 @@ compact_folders = false
 show_pr_checks = false
 show_pr_comments = true
 pr_comments_visibility = "unresolved"
-show_commits = true
+show_commits = false
 show_reviewed = true
 mouse = true
 mouse_scroll_lines = 3
@@ -136,7 +136,7 @@ count = true
 | `show_pr_checks`           | `false`      | Whether PR CI checks are fetched and shown. Set to `true` to include GitHub check rollups.                                                           |
 | `show_pr_comments`         | `true`       | Whether PR conversation comments are fetched and shown. Set to `false` to skip PR comments.                                                         |
 | `pr_comments_visibility`   | `unresolved` | Default visibility for PR review comment threads: `unresolved` (default), `all` (resolved/outdated threads shown muted), or `hide`. Seeds each review that starts at the default; `:comments` still switches mid-session and a restored session keeps its saved visibility. |
-| `show_commits`             | `true`       | Whether the inline commit selector pane is shown when a multi-commit review opens, including reviews opened later from the selector or a PR. Toggle it for the current review with `<leader>s` or `:set commits!`. |
+| `show_commits`             | `false`       | Whether the inline commit selector pane is shown when a multi-commit review opens, including reviews opened later from the selector or a PR. Toggle it for the current review with `<leader>s` or `:set commits!`. |
 | `show_reviewed`            | `true`       | Whether files already marked reviewed appear in the file tree and the diff. Set `false` to start a session showing only what is left. Toggle with `:set reviewed!`. |
 | `mouse`                    | `true`       | Wheel scrolling, clicks, and drag-to-select.                                                                                                               |
 | `mouse_scroll_lines`       | `3`          | Lines scrolled per mouse wheel tick in the diff, file list, comment list, help, and summary views; the commit list moves its cursor this many rows. Must be between 1 and 100; other values are ignored with a startup warning. |

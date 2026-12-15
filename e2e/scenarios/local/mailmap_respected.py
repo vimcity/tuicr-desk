@@ -22,7 +22,7 @@ def main(s: Scenario) -> None:
     # "Mapped" (and the raw "E2E") can appear only in the commit selector's author column, never in diff content.
     def authors_mapped(name: str, cli: bool) -> None:
         tui = s.start("-r", "HEAD~3..HEAD~1", cwd=repo, name=name, keep=True)
-        tui.wait_for("Files · 0/8").wait_for("Mapped")
+        tui.wait_for("Files · 0/8").keys(";s").wait_for(r"┌ Commits").wait_for("Mapped")
         assert git.cli_backend(name) == cli, f"{name}: wrong backend; git calls: {git.calls(name)}"
         rows = [ln for ln in tui.screen().split("\n") if "Mapped" in ln]
         for subject in ("fix: greeting", "feat: touch every file kind"):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk detail polish: shared semantic formatting in the sidebar and expanded, scrollable details.
+# Covers tuicr detail polish: shared semantic formatting in the sidebar and expanded, scrollable details.
 from e2e import Scenario, scenario
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk replacement: read existing threads, confirm reply, resolve/reopen and retain the parent inbox.
+# Covers tuicr replacement: read existing threads, confirm reply, resolve/reopen and retain the parent inbox.
 from e2e.tui import Call
 
 from e2e import Scenario, scenario
@@ -16,7 +16,7 @@ def main(s: Scenario) -> None:
     tui.keys("n").wait_gone("Confirm thread action")
 
     def mutations(c: Call) -> bool:
-        return isinstance(c.get("body"), dict) and "mutation PrdeskThreadWrite" in c["body"].get("query", "")
+        return isinstance(c.get("body"), dict) and "mutation TuicrThreadWrite" in c["body"].get("query", "")
 
     assert not tui.forge_calls(where=mutations), "canceling a reply sent it"
     tui.keys("r").wait_for("Reply:").type("Thanks, fixed the retry path.").keys("Enter").wait_for(

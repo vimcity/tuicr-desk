@@ -1,4 +1,4 @@
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -12,6 +12,13 @@ fn clean(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
+#[derive(Default)]
+struct Table {
+    alignments: Vec<Alignment>,
+    rows: Vec<Vec<Vec<Span<'static>>>>,
+    row: Vec<Vec<Span<'static>>>,
+}
+
 struct Preview<'a> {
     theme: &'a Theme,
     width: usize,
@@ -23,6 +30,7 @@ struct Preview<'a> {
     marker: Option<String>,
     links: Vec<(String, String)>,
     code: Option<(String, String)>,
+    table: Option<Table>,
 }
 
 impl Preview<'_> {
@@ -94,6 +102,74 @@ impl Preview<'_> {
             self.styles.pop();
         }
     }
+    fn table(&mut self, table: Table) {
+        let count = table.alignments.len();
+        if count == 0 {
+            return;
+        }
+        let prefix = self.prefix();
+        let budget = self
+            .width
+            .saturating_sub(prefix.width() + count * 3 + 1)
+            .max(count);
+        let mut widths = vec![1; count];
+        for row in &table.rows {
+            for (i, cell) in row.iter().take(count).enumerate() {
+                widths[i] = widths[i].max(cell.iter().map(|s| s.content.width()).sum());
+            }
+        }
+        while widths.iter().sum::<usize>() > budget {
+            let i = (0..count).max_by_key(|&i| widths[i]).unwrap();
+            widths[i] -= 1;
+        }
+        let border = Style::default().fg(self.theme.border_unfocused);
+        for (row_idx, row) in table.rows.iter().enumerate() {
+            let cells: Vec<_> = (0..count)
+                .map(|i| wrap_spans(row.get(i).map(Vec::as_slice).unwrap_or(&[]), widths[i]))
+                .collect();
+            let height = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
+            for line in 0..height {
+                let mut spans = vec![Span::styled(format!("{prefix}│"), border)];
+                for i in 0..count {
+                    let cell = cells[i].get(line).cloned().unwrap_or_default();
+                    let used: usize = cell.iter().map(|s| s.content.width()).sum();
+                    let padding = widths[i].saturating_sub(used);
+                    let left = match table.alignments[i] {
+                        Alignment::Right => padding,
+                        Alignment::Center => padding / 2,
+                        _ => 0,
+                    };
+                    spans.push(Span::raw(" ".repeat(left + 1)));
+                    spans.extend(cell.into_iter().map(|s| {
+                        if row_idx == 0 {
+                            s.patch_style(Style::default().add_modifier(Modifier::BOLD))
+                        } else {
+                            s
+                        }
+                    }));
+                    spans.push(Span::raw(" ".repeat(padding - left + 1)));
+                    spans.push(Span::styled("│", border));
+                }
+                for spans in wrap_spans(&spans, self.width) {
+                    self.lines.push(Line::from(spans));
+                }
+            }
+            if row_idx == 0 {
+                let rule = widths
+                    .iter()
+                    .map(|w| "─".repeat(w + 2))
+                    .collect::<Vec<_>>()
+                    .join("┼");
+                for spans in wrap_spans(
+                    &[Span::styled(format!("{prefix}├{rule}┤"), border)],
+                    self.width,
+                ) {
+                    self.lines.push(Line::from(spans));
+                }
+            }
+        }
+        self.blank();
+    }
     fn code_block(&mut self, language: &str, code: &str) {
         let prefix = self.prefix();
         let width = self.width.saturating_sub(prefix.width()).max(1);
@@ -156,13 +232,15 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
         marker: None,
         links: Vec::new(),
         code: None,
+        table: None,
     };
     let source: String = content
         .chars()
         .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
         .collect();
     let source = source.replace('\t', "    ");
-    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let options =
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES;
     for event in Parser::new_ext(&source, options) {
         if preview.code.is_some() {
             match event {
@@ -176,6 +254,29 @@ pub(crate) fn render(theme: &Theme, content: &str, width: usize) -> Vec<Line<'st
             continue;
         }
         match event {
+            Event::Start(Tag::Table(alignments)) => {
+                preview.flush();
+                preview.table = Some(Table {
+                    alignments,
+                    ..Table::default()
+                });
+            }
+            Event::End(TagEnd::TableCell) => {
+                let cell = std::mem::take(&mut preview.current);
+                if let Some(table) = &mut preview.table {
+                    table.row.push(cell);
+                }
+            }
+            Event::End(TagEnd::TableHead | TagEnd::TableRow) => {
+                if let Some(table) = &mut preview.table {
+                    table.rows.push(std::mem::take(&mut table.row));
+                }
+            }
+            Event::End(TagEnd::Table) => {
+                if let Some(table) = preview.table.take() {
+                    preview.table(table);
+                }
+            }
             Event::Start(Tag::Heading { .. }) => {
                 preview.flush();
                 preview.styles.push(
@@ -465,5 +566,38 @@ mod tests {
         assert_eq!(text(&raw), body);
         let preview = render(&Theme::dark(), body, 80);
         assert!(!text(&preview).contains("**"));
+    }
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+
+    #[test]
+    fn tables_preserve_cells_styles_alignment_and_width() {
+        let theme = Theme::default();
+        let source =
+            "| Name | Result |\n| :--- | ---: |\n| **Alpha** | Passed |\n| Beta | Pending |";
+        for width in [1, 8, 20, 80] {
+            let lines = render(&theme, source, width);
+            assert!(lines.iter().all(|l| l.width() <= width));
+            let text = lines
+                .iter()
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(!text.contains(":---"));
+            if width >= 20 {
+                assert!(text.contains("│ Alpha"));
+                assert!(text.contains("Passed"));
+                assert!(
+                    lines
+                        .iter()
+                        .flat_map(|l| &l.spans)
+                        .any(|s| s.content.contains("Alpha")
+                            && s.style.add_modifier.contains(Modifier::BOLD))
+                );
+            }
+        }
     }
 }

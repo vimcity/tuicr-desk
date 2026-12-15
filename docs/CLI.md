@@ -78,7 +78,7 @@ command (`tuicr review add --help`).
 Local-diff/export flags are rejected for `inbox`. `Enter` suspends the dashboard
 terminal, invokes this same executable with a canonical `pr URL`, and resumes
 the preserved queue when the reviewer quits. No shell, checkout switching,
-separate installation or credentials are involved. See [PRDESK.md](PRDESK.md)
+separate installation or credentials are involved. See [DASHBOARD.md](DASHBOARD.md)
 for keys, safety and limits. The dashboard is the `inbox` subcommand of the
 same `tuicr` binary; there is no separate launcher.
 
@@ -327,3 +327,6 @@ The default libgit2 backend detects renames at libgit2's 50% similarity
 threshold and honours Git's `diff.renames` (including `copies`) and
 `diff.renameLimit` settings. Working-tree reviews include untracked files in
 rename detection, so a move can show as `R` before it is staged.
+
+Bare `tuicr` inside a GitHub checkout scopes all dashboard tabs and searches to
+that repository (on the configured host). Explicit `tuicr inbox` remains global.

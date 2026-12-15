@@ -62,6 +62,10 @@ pub(super) fn restore(dashboard: &mut Dashboard) -> bool {
 }
 
 pub(super) fn restore_from(dashboard: &mut Dashboard, file_path: &std::path::Path) -> bool {
+    if dashboard.options.repo_scoped && dashboard.repo.is_some() {
+        return false;
+    }
+
     let Some(file) = fs::read(file_path)
         .ok()
         .and_then(|raw| serde_json::from_slice::<CacheFile>(&raw).ok())
@@ -107,6 +111,10 @@ pub(super) fn persist(dashboard: &Dashboard) {
 }
 
 pub(super) fn persist_to(dashboard: &Dashboard, file_path: &std::path::Path) {
+    if dashboard.options.repo_scoped && dashboard.repo.is_some() {
+        return;
+    }
+
     let mut scopes = HashMap::new();
     for (scope, queue) in &dashboard.queues {
         let Some(label) = scope_label(*scope) else {

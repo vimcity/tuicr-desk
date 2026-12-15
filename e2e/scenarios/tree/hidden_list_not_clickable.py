@@ -8,6 +8,7 @@ from e2e import Scenario, scenario
 @scenario
 def main(s: Scenario) -> None:
     tui = s.diff()
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.type(";e").wait_gone("Files · ")
     # SGR mouse press+release at (col 5, row 9) = where `gone.txt` sat in the tree
     tui.click(5, 9).settle()

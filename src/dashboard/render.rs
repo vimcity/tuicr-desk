@@ -67,7 +67,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         ])
         .split(area);
     let mut header = vec![Span::styled(
-        "  Prdesk    ",
+        "  tuicr    ",
         Style::default()
             .fg(theme.border_focused)
             .add_modifier(Modifier::BOLD),
@@ -118,6 +118,11 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     let context = match app.scope {
         Scope::Search => format!(" · {}", app.search),
         Scope::Repo => app
+            .repo
+            .as_ref()
+            .map(|r| format!(" · repo:{}", r.slug()))
+            .unwrap_or_default(),
+        _ if app.options.repo_scoped => app
             .repo
             .as_ref()
             .map(|r| format!(" · repo:{}", r.slug()))

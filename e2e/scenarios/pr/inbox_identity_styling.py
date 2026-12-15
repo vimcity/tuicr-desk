@@ -25,7 +25,7 @@ def main(s: Scenario) -> None:
     tui.check("api#1", "row should show the short repository name")
     assert "platform/api#1" not in tui.screen(), "row wastes space repeating the organization"
     calls = tui.forge_calls(
-        where=lambda c: isinstance(c.get("body"), dict) and "PrdeskInbox" in c["body"].get("query", "")
+        where=lambda c: isinstance(c.get("body"), dict) and "TuicrInbox" in c["body"].get("query", "")
     )
     assert calls and "viewer { login }" in calls[0]["body"]["query"], (
         "own/other colors must use the authenticated host account"

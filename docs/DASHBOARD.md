@@ -1,6 +1,6 @@
-# Prdesk: dashboard + tuicr reviewer
+# Dashboard and reviewer
 
-Prdesk is the cross-repository dashboard in
+The dashboard is part of tuicr in
 [vimcity/tuicr-desk](https://github.com/vimcity/tuicr-desk), a fork of
 [agavra/tuicr](https://github.com/agavra/tuicr). It reuses tuicr's complete
 reviewer rather than maintaining another diff/review engine.
@@ -10,13 +10,15 @@ reviewer rather than maintaining another diff/review engine.
 ```sh
 cd tuicr-desk
 cargo build --release --locked
-tuicr inbox          # bare `tuicr` opens this same dashboard
+tuicr inbox          # global queue; bare `tuicr` scopes to the current repo
 # Enterprise / organization / native GitHub search:
 tuicr inbox --host github.company.com --org my-team
 tuicr inbox --query 'repo:my-team/service label:bug is:open'
 ```
 
-Bare `tuicr` (no subcommand, no review flags) opens the dashboard; the local
+Bare `tuicr` (no subcommand, no review flags) opens the dashboard, restricting all
+personal tabs and searches to the current GitHub checkout when its host matches.
+Explicit `tuicr inbox` stays global, including when launched inside a checkout; the local
 review TUI stays explicit via `tuicr tui` or review flags (`-w`, `-r`,
 `--stdin`, `--file`, …).
 
@@ -34,12 +36,12 @@ shares one palette instead of the selector falling back to a different theme. Th
 dashboard paints an opaque background; the local diff views keep their transparent
 panel background. All bundled/custom themes still work. Theme and appearance CLI
 choices are forwarded to the reviewer. For persistent review
-preferences, merge [examples/prdesk-config.toml](../examples/prdesk-config.toml)
+preferences, merge [examples/dashboard-config.toml](../examples/dashboard-config.toml)
 into your existing tuicr config, rather than overwriting it.
 
 ## Everyday flow
 
-1. Leave Prdesk open as the attention queue. The inbox combines authored,
+1. Leave tuicr open as the attention queue. The inbox combines authored,
    review-requested (including team requests), and commented-on open PRs.
 2. Use `1`–`4` / `Tab` for Inbox, Requested, Authored, Commented. `/` filters loaded
    metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
@@ -86,7 +88,7 @@ into your existing tuicr config, rather than overwriting it.
    markers. Quotes have rails; code blocks have padding, a language label and
    syntax colors. Link destinations remain visible, and images display their
    alt text and URL without fetching them. Raw source stays in comment editors.
-   GFM table layout, interactive HTML and image rendering are not implemented.
+   GFM tables render aligned, styled cells with wrapping at the available width; interactive HTML and image rendering are not implemented.
    Optional full-file line counts load in the background, so a slow context
    request cannot freeze scrolling or commit selection.
    Its split/unified diffs, context controls, line/range/file/summary comments,
@@ -123,9 +125,9 @@ global dashboard's own keys.
 - `R` refreshes the first result window, retaining the selected identity if it is
   still in that window. `n` loads the next page. Background refresh defaults to
   120 seconds; `--refresh-seconds 0` disables it.
-- The last successful rows persist to a per-host disk cache
+- Global inbox rows persist to a per-host disk cache
   (`<cache dir>/tuicr/inbox/<host>.json`). The next start renders them
-  immediately and the first successful refresh replaces them; a failed refresh
+  immediately and the first successful refresh replaces them; repo-scoped launches do not read or overwrite this global cache; a failed refresh
   keeps them on screen. The cache is display-only — opening a PR always
   fetches a fresh snapshot.
 - New native searches cannot be overwritten by late results for an old query.
@@ -192,3 +194,6 @@ disabling `R` and rebinding `refresh-pr-list` to `f` preserves the queue and mak
 exactly one refresh request. The existing `:prs!` scenario also passes through
 the new upstream action registry. Python 3.14 and the upstream-pinned lint/type
 checks are used after this merge.
+
+The commit pane defaults to hidden. Use `;s` / `:set commits!` to reveal it, or
+set `show_commits = true` to show it on every new multi-commit review.

@@ -1137,14 +1137,14 @@ fn two_commit_selector_app() -> App {
 }
 
 #[test]
-fn should_show_the_commit_pane_for_a_multi_commit_selection_by_default() {
+fn should_hide_the_commit_pane_for_a_multi_commit_selection_by_default() {
     let mut app = two_commit_selector_app();
     app.commit_selection_range = Some((0, 1));
 
     app.confirm_commit_selection().unwrap();
 
-    assert!(app.show_commit_selector);
-    assert!(app.has_inline_commit_selector());
+    assert!(!app.show_commit_selector);
+    assert!(!app.has_inline_commit_selector());
 }
 
 #[test]

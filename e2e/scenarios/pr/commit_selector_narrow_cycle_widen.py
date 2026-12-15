@@ -6,6 +6,7 @@ from e2e import Scenario, scenario
 @scenario
 def main(s: Scenario) -> None:
     tui = s.pr_open()
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.expect("▣   2222222 +third commit").expect("second commit").expect("first commit")
     tui.keys(";k")
     mark = tui.forge_mark()

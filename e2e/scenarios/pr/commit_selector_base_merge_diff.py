@@ -34,6 +34,7 @@ def main(s: Scenario) -> None:
     )
     env = {"E2E_BASE_OID": base_tip, "E2E_HEAD_OID": head, "E2E_VARIANT": str(variant)}
     tui = s.start("pr", "1", cwd=repo, env=env)
+    tui.wait_for("Files ·").keys(";s").wait_for(r"┌ Commits")
     tui.expect("Merge main into feature").expect("Add greeting")
     tui.keys(";k")
     # the newest commit is the merge: selecting it alone is a one-commit range holding a merge commit

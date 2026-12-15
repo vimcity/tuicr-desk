@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers the local Prdesk styling pass: separate PR metadata/title rows, selection fill and row-aware scrolling.
+# Covers the local tuicr styling pass: separate PR metadata/title rows, selection fill and row-aware scrolling.
 import re
 
 from e2e import Scenario, repos, scenario

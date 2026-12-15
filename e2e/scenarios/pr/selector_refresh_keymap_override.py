@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers upstream keymap integration: Prdesk queue refresh remains a configurable action after merging upstream.
+# Covers upstream keymap integration: tuicr queue refresh remains a configurable action after merging upstream.
 from e2e import Scenario, repos, scenario
 
 

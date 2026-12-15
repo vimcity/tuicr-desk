@@ -12,6 +12,7 @@ def main(s: Scenario) -> None:
         "j", "j", "Space", "Space", "Enter"
     )  # rows: unstaged, staged, fix, feat, base; Space advances -> fix + feat
     tui.wait_for("Files · 0/8").expect(r"commits/[0-9a-f]+\.\.[0-9a-f]+").expect(r"data\.bin")
+    tui.keys(";s").wait_for(r"┌ Commits")
     tui.expect("fix: greeting").expect("feat: touch every file kind")
     # ) / ( cycle: first commit alone, ..., then back to the whole range. A lone commit shows its message.
     tui.keys(")").wait_for(r"Commit Message \([0-9a-f]+\)").expect("Files · 0/8")  # feat alone

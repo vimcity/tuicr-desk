@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk replacement: scope caching, pagination, native search, failure retention and narrow details.
+# Covers tuicr replacement: scope caching, pagination, native search, failure retention and narrow details.
 from e2e import Scenario, scenario
 
 
@@ -32,7 +32,7 @@ def main(s: Scenario) -> None:
     tui.keys("Escape").wait_for("3 shown").keys("S").wait_for("GitHub search:")
     tui.type("repo:octo/demo label:bug is:open").keys("Enter").wait_for("Search").wait_for("3 shown")
     calls = tui.forge_calls(
-        where=lambda c: isinstance(c.get("body"), dict) and "PrdeskInbox" in c["body"].get("query", "")
+        where=lambda c: isinstance(c.get("body"), dict) and "TuicrInbox" in c["body"].get("query", "")
     )
     queries = [v for c in calls for k, v in c["body"]["variables"].items() if k.startswith("q")]
     assert any("repo:octo/demo label:bug" in q for q in queries)

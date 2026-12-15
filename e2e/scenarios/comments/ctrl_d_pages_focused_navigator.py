@@ -16,8 +16,8 @@ def main(s: Scenario) -> None:
     tui.keys("}").settle().comment("third note", key="C")
     tui.wait_for(r"Comments · [123]/3")
 
-    # Focus the navigator (Tab: diff -> commit selector -> comments) and walk to the top.
-    tui.keys("Tab").settle().keys("Tab").settle()
+    # Focus the navigator (Tab: diff -> comments) and walk to the top.
+    tui.keys("Tab").settle()
     tui.keys("k", "k", "k").wait_for(r"Comments · 1/3")
 
     # Ctrl-D pages the navigator itself: the selection leaves the first row.

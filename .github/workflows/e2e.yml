@@ -4,9 +4,9 @@ name: e2e
 
 on:
   push:
-    branches: [main, prdesk]
+    branches: [main]
   pull_request:
-    branches: [main, prdesk]
+    branches: [main]
 
 permissions:
   contents: read

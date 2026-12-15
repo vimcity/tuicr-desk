@@ -13,6 +13,7 @@ fn fixture() -> Vec<Row> {
 }
 fn options() -> InboxOptions {
     InboxOptions {
+        repo_scoped: false,
         host: "ghe.example.com".into(),
         org: None,
         query: None,
@@ -747,7 +748,7 @@ fn hierarchy_uses_bold_titles_without_empty_chrome_rows() {
             .iter()
             .map(|c| c.symbol())
             .collect::<String>()
-            .contains("Prdesk")
+            .contains("tuicr")
     );
     for (title, bold) in [
         ("Preserve draft comments", true),
@@ -864,10 +865,49 @@ fn inbox_disk_cache_round_trips_rows_and_ignores_missing_or_corrupt_files() {
     assert_eq!(queue.viewer.as_deref(), Some("alice"));
     assert!(queue.loaded_at.is_some());
     assert!(restarted.message.contains("cached"));
+    let global_cache = std::fs::read(&file).unwrap();
+    let mut scoped = Dashboard::new(options());
+    scoped.options.repo_scoped = true;
+    scoped.repo = Some(ForgeRepository::github("ghe.example.com", "octo", "demo"));
+    assert!(!super::cache::restore_from(&mut scoped, &file));
+    assert!(scoped.queue().rows.is_empty());
+    scoped.queue_mut().apply(batch(fixture()), true);
+    super::cache::persist_to(&scoped, &file);
+    assert_eq!(std::fs::read(&file).unwrap(), global_cache);
     // A corrupt cache file is a silent no-op, never a panic or stale state.
     std::fs::write(&file, b"not json").unwrap();
     let mut fresh = Dashboard::new(options());
     assert!(!super::cache::restore_from(&mut fresh, &file));
     assert!(fresh.queue().rows.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn checkout_scope_constrains_every_personal_query_and_search() {
+    for scope in Scope::TABS.into_iter().chain([Scope::Search]) {
+        let queries = scope.queries(None, "is:open label:bug", Some("octo/demo"));
+        assert!(!queries.is_empty());
+        assert!(queries.iter().all(|q| q.ends_with(" repo:octo/demo")));
+    }
+}
+
+#[test]
+fn scoped_results_never_display_other_repositories_even_for_native_search() {
+    let mut app = Dashboard::new(options());
+    app.options.repo_scoped = true;
+    app.repo = Some(ForgeRepository::github("ghe.example.com", "OCTO", "DEMO"));
+    app.switch(Scope::Search);
+    app.search = "repo:platform/api".into();
+    let (tx, rx) = mpsc::channel();
+    app.pending = Some(rx);
+    tx.send(Completed::Page {
+        scope: Scope::Search,
+        replace: true,
+        search: app.search.clone(),
+        result: Ok(batch(fixture())),
+    })
+    .unwrap();
+    app.poll();
+    assert_eq!(app.queue().rows.len(), 1);
+    assert_eq!(app.queue().rows[0].repository.name_with_owner, "octo/demo");
 }

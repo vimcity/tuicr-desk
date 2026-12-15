@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers Prdesk replacement: a failed reviewer open keeps the queue and surfaces its actual failure, not only exit code.
+# Covers tuicr replacement: a failed reviewer open keeps the queue and surfaces its actual failure, not only exit code.
 from e2e import Scenario, scenario
 
 

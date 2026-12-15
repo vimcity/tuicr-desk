@@ -61,7 +61,7 @@ impl<R: GhCommandRunner> Client<R> {
             bail!("No more inbox results");
         }
         let query = format!(
-            "query PrdeskInbox({}) {{ viewer {{ login }} {} }}",
+            "query TuicrInbox({}) {{ viewer {{ login }} {} }}",
             declarations.join(","),
             fields.join(" ")
         );
@@ -164,7 +164,7 @@ impl<R: GhCommandRunner> Client<R> {
         bail!("Thread pagination limit reached; open this PR in the browser")
     }
     pub fn write_thread(&self, row: &Row, id: &str, action: &ThreadAction) -> Result<String> {
-        let value = self.graphql("query PrdeskThreadState($id:ID!){node(id:$id){... on PullRequestReviewThread {id isResolved viewerCanResolve viewerCanUnresolve pullRequest {number repository {nameWithOwner}}}}}".into(), vec![("id".into(), id.into())])?;
+        let value = self.graphql("query TuicrThreadState($id:ID!){node(id:$id){... on PullRequestReviewThread {id isResolved viewerCanResolve viewerCanUnresolve pullRequest {number repository {nameWithOwner}}}}}".into(), vec![("id".into(), id.into())])?;
         let node = &value["data"]["node"];
         if node["id"].as_str() != Some(id)
             || node["pullRequest"]["number"].as_u64() != Some(row.number)
@@ -179,7 +179,7 @@ impl<R: GhCommandRunner> Client<R> {
                     bail!("Reply cannot be empty");
                 }
                 (
-                    "mutation PrdeskThreadWrite($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}",
+                    "mutation TuicrThreadWrite($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}",
                     vec![
                         ("id".into(), id.into()),
                         ("body".into(), body.clone().into()),
@@ -200,9 +200,9 @@ impl<R: GhCommandRunner> Client<R> {
                     bail!("You do not have permission to change this thread");
                 }
                 let query = if *resolve {
-                    "mutation PrdeskThreadWrite($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}"
+                    "mutation TuicrThreadWrite($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}"
                 } else {
-                    "mutation PrdeskThreadWrite($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}"
+                    "mutation TuicrThreadWrite($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}"
                 };
                 (
                     query,

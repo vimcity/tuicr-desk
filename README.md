@@ -1,12 +1,13 @@
-# tuicr-desk
+# tuicr
 
-A personal fork of [agavra/tuicr](https://github.com/agavra/tuicr), adding **Prdesk**:
-a cross-repository GitHub/GitHub Enterprise dashboard around tuicr's existing
-review engine. This is not a separate diff renderer or review implementation.
+A personal fork of [agavra/tuicr](https://github.com/agavra/tuicr), with a
+GitHub/GitHub Enterprise dashboard around its existing review engine. This is not a separate diff renderer or review implementation.
 
 ## What's different
 
-- An inbox combining authored, review-requested and commented-on PRs.
+- An inbox combining authored, review-requested and commented-on PRs; bare
+  launch scopes these tabs to your current repository.
+- Rendered Markdown tables and a commit pane hidden by default (`;s` reveals it).
 - Readable rows with creators, head/base branches, colored `+/-` counts, labels,
   review/check status and themed details.
 - Search, filtering, sorting, pagination and background refresh.
@@ -31,7 +32,8 @@ tuicr inbox --query 'repo:my-team/service label:bug is:open'
 ```
 
 The one binary is `tuicr` (`target/release/tuicr`); bare `tuicr` opens the
-dashboard and `tuicr inbox` is the explicit form. Local review stays explicit:
+dashboard filtered to your current GitHub repository. `tuicr inbox` opens the
+global queue instead. Outside a matching checkout, both are global. Local review stays explicit:
 `tuicr tui`, or review flags like `-w`, `-r` and `--stdin` on the bare command.
 No checkout is needed to review a PR. With [Task](https://taskfile.dev/), use
 `task build`, `task run` and `task check`.
@@ -58,7 +60,7 @@ to the dashboard. `?` shows help.
 The dashboard is GitHub/GHE-only; upstream's other review backends remain.
 Writes require explicit confirmation. Legacy preferences/drafts are not imported,
 and this is not a notification daemon or a replacement for team-specific merge
-policy. See [workflow, safeguards and limits](docs/PRDESK.md).
+policy. See [workflow, safeguards and limits](docs/DASHBOARD.md).
 
 Build this fork from source: upstream Homebrew/crates.io installs do not contain
 these changes. Update with Git and rebuild, not `tuicr update`. No fork binaries

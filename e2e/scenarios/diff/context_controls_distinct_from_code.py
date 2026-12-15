@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Covers the local Prdesk styling pass: expansion actions are accented UI controls in both diff layouts.
+# Covers the local tuicr styling pass: expansion actions are accented UI controls in both diff layouts.
 from e2e import Scenario, repos, scenario
 
 

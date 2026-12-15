@@ -26,7 +26,7 @@ Subsystem invariants, loaded on demand from `AGENTS.md`. Cross-cutting rules and
 - Within a layer `Keymap::build` applies `"none"` rows before bindings. A `[keys]` table reaches it in alphabetical order, not file order, so the result must not depend on row order.
 - `src/app/tests/default_keys_tests.rs` pins default key behavior. Its table test (`should_map_every_key_to_its_action`) checks the `Action` that `handler::map_normal_path_key` returns for every key in every context (review panes, popups and dialogs, text inputs); changing a default binding must update a row in that table. A second group drives `handler::handle_key` and `handler::handle_paste` for behavior a single key's action cannot show: prefix keys (`zz`, `ZZ`, `dd`, `<leader>e`), `{N}` counts, the vim comment editor, paste, and keys read before any map (`Ctrl-c`, `Ctrl-l`).
 
-## Prdesk dashboard (`src/dashboard/`)
+## tuicr dashboard (`src/dashboard/`)
 
 `tuicr inbox` dispatches before VCS initialization and update checks. It owns a
 `TerminalSession`; Enter draws its loading state, releases input modes with
@@ -40,7 +40,7 @@ block normal dashboard quit until an outcome is known. Render remote strings
 without terminal controls, including confirmation text. Tests use fake CLIs only.
 
 Read-only PR descriptions and dashboard previews use `ui::markdown_preview`:
-CommonMark events become themed, pre-wrapped display rows with rendered block
+CommonMark and GFM table events become themed, pre-wrapped display rows with rendered block
 structure. The raw body is unchanged. Comment editors and draft boxes retain
 the source-preserving highlighter. Keep description height, cached rows and
 cursor annotations on the same `build_pr_info_lines` path; never independently
@@ -126,3 +126,8 @@ Local and PR session slug identity (`resolve_owner_repo`): `docs/FORGES.md` F12.
 - Any failure falls back to that order and `ClipboardCopy::fallback_warning` names the failure and the method used; callers show it through `App::set_copy_status`, except the `:wq` copy offer, which quits at once and prints it to stderr after teardown (`App::pending_exit_warning`).
 - `:clip`/`:export` → `export_to_clipboard()` (stdout with `--stdout`). `[export] code_context` blocks come from the loaded hunks (`App::export_diff()`), never fetched.
 - `[export] exclude_types` filters only the export: `exported_comments` feeds the list, the legend and `has_exported_local_comments` (the empty-export and `:wq` copy-offer checks). The session keeps excluded comments, so `:submit` and `tuicr review comments` still see them.
+
+Bare dashboard launches restrict query sources to the detected matching-host
+checkout. Explicit inbox launches remain global; the optional Repo tab stays
+available in both. Repo-scoped launches bypass the host-wide display cache and filter received rows
+by repository identity too: GitHub treats multiple native `repo:` qualifiers as a union.
