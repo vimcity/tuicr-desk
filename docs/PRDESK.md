@@ -44,6 +44,9 @@ into your existing tuicr config, rather than overwriting it.
 2. Use `1`–`4` / `Tab` for Inbox, Requested, Authored, Commented. `/` filters loaded
    metadata; `S` runs a GitHub-native search across repositories. `Esc` clears a
    filter. `s` cycles update age, diff size, creation age and repository sorting.
+   Started inside a checkout, `5` adds a Repo tab: every open PR of that
+   project (`is:open repo:<owner>/<name>`), not just the ones you authored or
+   were asked to review.
 3. Rows show repository/number, creator, green additions/red deletions, update
    age and title. A colored branch pair sits beside two bare status glyphs —
    review and checks, each `✓/!/×/—` — plus an `●N` marker when threads are

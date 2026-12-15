@@ -150,6 +150,8 @@ fn scope_label(scope: Scope) -> Option<&'static str> {
         Scope::Requested => Some("Requested"),
         Scope::Authored => Some("Authored"),
         Scope::Participating => Some("Commented"),
-        Scope::Search => None,
+        // The repo scope's rows belong to whichever checkout started the
+        // dashboard; caching them would replay one project's PRs in another.
+        Scope::Search | Scope::Repo => None,
     }
 }

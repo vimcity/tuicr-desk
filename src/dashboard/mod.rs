@@ -18,6 +18,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crate::cli::InboxOptions;
 use crate::forge::github::gh::SystemGhRunner;
 use crate::forge::remote_comments::RemoteReviewThread;
+use crate::forge::traits::{ForgeKind, ForgeRepository};
 use crate::terminal_state::TerminalFeatures;
 use crate::theme::{AppearanceArg, Theme};
 use client::{Action, Client, ThreadAction};
@@ -65,6 +66,9 @@ enum Completed {
 pub(super) struct Dashboard {
     options: InboxOptions,
     scope: Scope,
+    /// The GitHub project of the checkout tuicr started in, when one is
+    /// detected on the inbox host; enables the `Repo` scope.
+    repo: Option<ForgeRepository>,
     queues: HashMap<Scope, Queue>,
     search: String,
     prompt: Option<Prompt>,
@@ -90,9 +94,11 @@ impl Dashboard {
         };
         let mut queues = HashMap::new();
         queues.insert(scope, Queue::default());
+        let repo = detect_repo_scope(&options.host);
         let mut dashboard = Self {
             options,
             scope,
+            repo,
             queues,
             search,
             prompt: None,
@@ -114,6 +120,15 @@ impl Dashboard {
     fn queue(&self) -> &Queue {
         &self.queues[&self.scope]
     }
+    /// The scope tabs on screen: the four personal scopes plus `Repo` when a
+    /// checkout on the inbox host was detected.
+    fn tabs(&self) -> Vec<Scope> {
+        let mut tabs = Scope::TABS.to_vec();
+        if self.repo.is_some() {
+            tabs.push(Scope::Repo);
+        }
+        tabs
+    }
     fn queue_mut(&mut self) -> &mut Queue {
         self.queues.entry(self.scope).or_default()
     }
@@ -128,9 +143,10 @@ impl Dashboard {
             return;
         }
         let scope = self.scope;
+        let repo = self.repo.as_ref().map(|r| r.slug());
         let sources = if replace {
             scope
-                .queries(self.options.org.as_deref(), &self.search)
+                .queries(self.options.org.as_deref(), &self.search, repo.as_deref())
                 .into_iter()
                 .map(Source::new)
                 .collect()
@@ -380,6 +396,19 @@ impl Dashboard {
     }
 }
 
+/// The GitHub project of the checkout at `cwd`, when its remote is a GitHub
+/// forge on `host`. The inbox only speaks GitHub, so other kinds (and other
+/// hosts) get no `Repo` scope rather than a query aimed at the wrong server.
+fn detect_repo_scope(host: &str) -> Option<ForgeRepository> {
+    let cwd = std::env::current_dir().ok()?;
+    let repo = crate::forge::detect_forge_repository(&cwd)?;
+    let same_host = repo
+        .host
+        .trim_end_matches('.')
+        .eq_ignore_ascii_case(host.trim_end_matches('.'));
+    (repo.kind == ForgeKind::GitHub && same_host).then_some(repo)
+}
+
 pub fn run(
     options: InboxOptions,
     theme: Theme,
@@ -590,13 +619,16 @@ pub fn run(
             KeyCode::Char('2') => app.switch(Scope::Requested),
             KeyCode::Char('3') => app.switch(Scope::Authored),
             KeyCode::Char('4') => app.switch(Scope::Participating),
+            KeyCode::Char('5') if app.repo.is_some() => app.switch(Scope::Repo),
             KeyCode::Tab | KeyCode::BackTab => {
-                let pos = Scope::TABS
-                    .iter()
-                    .position(|s| *s == app.scope)
-                    .unwrap_or(0);
-                let delta = if key.code == KeyCode::BackTab { 3 } else { 1 };
-                app.switch(Scope::TABS[(pos + delta) % 4]);
+                let tabs = app.tabs();
+                let pos = tabs.iter().position(|s| *s == app.scope).unwrap_or(0);
+                let delta = if key.code == KeyCode::BackTab {
+                    tabs.len() - 1
+                } else {
+                    1
+                };
+                app.switch(tabs[(pos + delta) % tabs.len()]);
             }
             KeyCode::Char('/') => app.prompt = Some(Prompt::Filter(app.queue().filter.clone())),
             KeyCode::Char('S') => app.prompt = Some(Prompt::Search(app.search.clone())),

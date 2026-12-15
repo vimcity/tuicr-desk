@@ -72,7 +72,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
             .fg(theme.border_focused)
             .add_modifier(Modifier::BOLD),
     )];
-    for (i, scope) in Scope::TABS.iter().enumerate() {
+    for (i, scope) in app.tabs().iter().enumerate() {
         let style = if *scope == app.scope {
             Style::default()
                 .fg(theme.fg_primary)
@@ -81,10 +81,17 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         } else {
             Style::default().fg(theme.fg_dim)
         };
-        header.push(Span::styled(
-            format!("  {} {}  ", i + 1, scope.label()),
-            style,
-        ));
+        // The repo scope names its project; the personal scopes keep their
+        // fixed labels.
+        let label = if *scope == Scope::Repo {
+            app.repo
+                .as_ref()
+                .map(|r| r.slug())
+                .unwrap_or_else(|| "Repo".into())
+        } else {
+            scope.label().to_string()
+        };
+        header.push(Span::styled(format!("  {} {}  ", i + 1, label), style));
     }
     if app.scope == Scope::Search {
         header.push(Span::styled(
@@ -108,10 +115,14 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
     } else {
         ""
     };
-    let context = if app.scope == Scope::Search {
-        format!(" · {}", app.search)
-    } else {
-        String::new()
+    let context = match app.scope {
+        Scope::Search => format!(" · {}", app.search),
+        Scope::Repo => app
+            .repo
+            .as_ref()
+            .map(|r| format!(" · repo:{}", r.slug()))
+            .unwrap_or_default(),
+        _ => String::new(),
     };
     let shown = queue.visible().len();
     let mut context_line = vec![
@@ -258,8 +269,18 @@ pub(super) fn draw(frame: &mut Frame, app: &mut Dashboard, theme: &Theme) {
         );
     }
     if app.help {
+        let repo_line = app
+            .repo
+            .as_ref()
+            .map(|r| {
+                format!(
+                    "  5       Repo: every open PR of {} (this checkout)\n",
+                    r.slug()
+                )
+            })
+            .unwrap_or_default();
         frame.render_widget(Clear, body);
-        frame.render_widget(Paragraph::new("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Ctrl-D/U Scroll half a page (details when open, else the queue)\n  Status  row glyphs: review ✓ passed, ! pending, × failed, — unknown, then checks the same way; ●N open threads\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.").block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
+        frame.render_widget(Paragraph::new(format!("\n  Enter   Open the selected PR in tuicr; :q returns to this queue\n  1–4/Tab Inbox / Requested / Authored / Commented\n{repo_line}  /       Filter loaded rows (repo, number, author, title, branches, labels)\n  Esc     Clear filter / close details\n  S       GitHub-native search (repo:, org:, label:, is:, author:…)\n  R       Refresh current scope; keep rows on failure\n  n       Load next page\n  s       Sort: updated / smallest diff / newest / repository\n  p       Toggle side preview (wide terminals)\n  d       Toggle full details; available even in narrow terminals\n  Ctrl-D/U Scroll half a page (details when open, else the queue)\n  Status  row glyphs: review ✓ passed, ! pending, × failed, — unknown, then checks the same way; ●N open threads\n  B       Open selected PR in browser\n  t       Read threads; r reply, x resolve/reopen, R reload, Esc back\n  m       Confirm merge; choose 1 squash / 2 merge / 3 rebase\n  x       Confirm close / reopen\n  u       Confirm update branch from base\n  PgUp/Dn Page; g/G first/last loaded PR\n  Ctrl-l  Repaint terminal\n  q       Quit dashboard (after any write completes)\n\n  PR actions confirm with y and recheck the head; thread actions recheck identity/permissions.\n  No automatic mutation retries. Team-specific/Prow workflows remain external.\n\n  Any key closes help.")).block(panel("Keys", theme)).wrap(Wrap { trim: false }), body);
     }
     if let Some(confirm) = &app.confirm {
         let popup = centered(body, 85, 11);

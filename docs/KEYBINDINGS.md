@@ -12,6 +12,7 @@ These keys apply only to the dashboard, not the review TUI below.
 | Key | Action |
 |---|---|
 | `1`–`4`, `Tab` / `Shift-Tab` | Inbox / Requested / Authored / Commented |
+| `5` | Repo scope: every open PR of the checkout's project (tab only when `tuicr inbox` starts inside a GitHub/GHE checkout on the inbox host) |
 | `j/k`, arrows; `PageUp/Down`; `g/G` | Select; page; first/last loaded PR |
 | `Enter` | Open review; `:q` / `:wq` in reviewer returns to this queue |
 | `/`, `Esc` | Filter loaded metadata; clear filter |

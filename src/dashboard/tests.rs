@@ -77,7 +77,7 @@ fn client(responses: Vec<String>) -> Client<Runner> {
 
 #[test]
 fn inbox_queries_union_personal_scopes_without_a_repository_or_unsafe_or_syntax() {
-    let queries = Scope::Inbox.queries(Some("acme"), "");
+    let queries = Scope::Inbox.queries(Some("acme"), "", None);
     assert_eq!(queries.len(), 3);
     assert!(
         queries
@@ -86,9 +86,37 @@ fn inbox_queries_union_personal_scopes_without_a_repository_or_unsafe_or_syntax(
     );
     assert!(queries[1].contains("review-requested:@me"));
     assert_eq!(
-        Scope::Search.queries(None, "repo:team/service label:bug is:merged"),
+        Scope::Search.queries(None, "repo:team/service label:bug is:merged", None),
         vec!["is:pr repo:team/service label:bug is:merged"]
     );
+}
+
+#[test]
+fn repo_scope_lists_every_open_pr_of_one_project_without_me_or_org() {
+    let queries = Scope::Repo.queries(Some("acme"), "", Some("octo/demo"));
+    assert_eq!(queries, vec!["is:pr is:open repo:octo/demo"]);
+}
+
+#[test]
+fn repo_tab_only_exists_for_a_checkout_on_the_inbox_host() {
+    // The test cwd is not a checkout on ghe.example.com, so no repo tab starts.
+    let mut app = Dashboard::new(options());
+    assert_eq!(app.tabs().len(), 4);
+    app.repo = Some(ForgeRepository::github("ghe.example.com", "octo", "demo"));
+    assert_eq!(app.tabs().last(), Some(&Scope::Repo));
+    let theme = resolve_theme(ThemeArg::CatppuccinFrappe);
+    let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+    terminal
+        .draw(|f| render::draw(f, &mut app, &theme))
+        .unwrap();
+    let header = {
+        let buffer = terminal.backend().buffer();
+        buffer.content[..buffer.area.width as usize]
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>()
+    };
+    assert!(header.contains("5 octo/demo"), "{header}");
 }
 
 #[test]

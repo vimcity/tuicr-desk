@@ -11,6 +11,9 @@ pub enum Scope {
     Authored,
     Participating,
     Search,
+    /// Every open PR of one project, resolved from the checkout tuicr
+    /// started in; not limited to PRs the viewer is involved with.
+    Repo,
 }
 
 impl Scope {
@@ -27,27 +30,33 @@ impl Scope {
             Self::Authored => "Authored",
             Self::Participating => "Commented",
             Self::Search => "Search",
+            Self::Repo => "Repo",
         }
     }
-    pub fn queries(self, org: Option<&str>, search: &str) -> Vec<String> {
-        let queries: Vec<&str> = match self {
+    pub fn queries(self, org: Option<&str>, search: &str, repo: Option<&str>) -> Vec<String> {
+        let queries: Vec<String> = match self {
             Self::Inbox => vec![
-                "is:open author:@me",
-                "is:open review-requested:@me",
-                "is:open commenter:@me -author:@me",
+                "is:open author:@me".to_string(),
+                "is:open review-requested:@me".to_string(),
+                "is:open commenter:@me -author:@me".to_string(),
             ],
-            Self::Requested => vec!["is:open review-requested:@me"],
-            Self::Authored => vec!["is:open author:@me"],
-            Self::Participating => vec!["is:open commenter:@me -author:@me"],
-            Self::Search => vec![search],
+            Self::Requested => vec!["is:open review-requested:@me".to_string()],
+            Self::Authored => vec!["is:open author:@me".to_string()],
+            Self::Participating => vec!["is:open commenter:@me -author:@me".to_string()],
+            Self::Search => vec![search.to_string()],
+            Self::Repo => vec![format!("is:open repo:{}", repo.unwrap_or_default())],
         };
         queries
             .into_iter()
             .map(|q| {
-                format!(
-                    "is:pr {q}{}",
+                // The repo scope already names one project; an org: qualifier
+                // could only narrow it away.
+                let org_suffix = if self == Self::Repo {
+                    String::new()
+                } else {
                     org.map(|o| format!(" org:{o}")).unwrap_or_default()
-                )
+                };
+                format!("is:pr {q}{org_suffix}")
             })
             .collect()
     }
